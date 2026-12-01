@@ -436,6 +436,19 @@ code {
 .tpu-side figcaption { font-size: 14px; color: var(--ink-2); margin-top: 8px; }
 #systolic-canvas { width: 100%; max-width: 320px; aspect-ratio: 1 / 1; }
 
+/* training loop */
+.train-svg { width: 100%; height: auto; touch-action: pan-y; }
+.train-svg .lbl { font: 12.5px var(--sans); fill: var(--ink-3); }
+.train-svg .lbl-b { font: 700 13px var(--sans); fill: var(--ink); }
+.train-svg .grid { stroke: rgba(130, 150, 195, 0.12); }
+.scrub { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; margin-top: 10px; }
+.scrub label { font-size: 14px; font-weight: 700; color: var(--ink-2); white-space: nowrap; }
+.scrub input[type="range"] { width: 100%; accent-color: var(--ink-2); }
+.train-readout { margin-top: 10px; display: grid; gap: 4px; font-size: 15px; color: var(--ink-2); }
+.train-readout .nums { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.train-readout .nums b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.train-readout .event { color: var(--ink); }
+
 /* legends (identity never colour-alone) */
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; color: var(--ink-2); margin: 10px 0 0; padding: 0; list-style: none; }
 .legend li { display: inline-flex; align-items: center; gap: 7px; }
@@ -756,7 +769,7 @@ pre.code .n { color: #f0b860; }
       <p class="lead">Training happens in rounds called <button type="button" class="term" data-term="epoch">epochs</button>. In each round the network studies every training collision once, then takes a practice quiz on collisions it hasn’t seen.</p>
       <p>Three safety nets watch the quiz score. If it stops improving for 2 rounds, the network learns more cautiously. Every time it sets a new best, that version is saved. If 5 rounds pass with no improvement, training stops and the best version is kept. That last rule guards against <button type="button" class="term" data-term="overfit">overfitting</button>.</p>
     </div>
-    <div class="viz" id="training-viz" data-viz="training">
+    <div class="viz" id="training-viz" data-viz="training" data-illustrative>
       <p class="viz-fallback">Training loss falls round by round. The learning rate halves after 2 rounds without improvement, the best model is saved whenever the quiz loss sets a record, and training stops after 5 rounds without improvement.</p>
     </div>
     <details class="tech">
@@ -2587,6 +2600,164 @@ window.HiggsPage = (function () {
   arrowLine(130, 140, 180, 140, 'yes', 142, 134);
   arrowLine(70, 156, 70, 184, 'no', 78, 174);
   ffig.insertAdjacentHTML('beforeend', '<figcaption>No TPU? The same code falls back to GPUs, or to a single CPU (<code>"/cpu:0"</code>).</figcaption>');
+})();
+</script>
+<script id="js-training">
+/* ============================================================
+   Chapter "training": illustrative run that obeys the callbacks
+   in train.Trainer.create_callbacks()
+   ============================================================ */
+(function () {
+  'use strict';
+  var HP = window.HiggsPage, NS = 'http://www.w3.org/2000/svg';
+  var LR0 = 1e-3, FACTOR = 0.5, LR_PATIENCE = 2, MIN_LR = 1e-7, ES_PATIENCE = 5, MAX_EPOCHS = 30;
+
+  function schedule() {
+    var r = HP.rng(2026), rows = [], best = Infinity, wait = 0, lw = 0, lr = LR0, bonus = 0;
+    for (var e = 1; e <= MAX_EPOCHS; e++) {
+      var noise = (r() - 0.5) * 0.008;
+      var train = 0.445 + 0.2 * Math.exp(-e / 3.4) - 0.0016 * e + (r() - 0.5) * 0.003;
+      var val = 0.468 + 0.17 * Math.exp(-e / 3.6) + 0.0032 * Math.max(0, e - 12) + noise - bonus;
+      // Keep every epoch unambiguous: a clear improvement (> 1e-3) or none at all,
+      // so Keras's min_delta (1e-4 / 0) cannot change which epochs count.
+      if (val < best && best - val <= 1.5e-3) val = best + 0.0006; // margin survives 4-decimal rounding
+      var row = { epoch: e, train: +train.toFixed(4), val: +val.toFixed(4), lr: lr };
+      if (row.val < best - 1e-9) { best = row.val; wait = 0; lw = 0; row.event = 'checkpoint'; bonus = Math.max(0, bonus - 0.002); }
+      else {
+        wait++; lw++;
+        if (wait >= ES_PATIENCE) { row.event = 'early-stop'; rows.push(row); break; }
+        if (lw >= LR_PATIENCE) { lr = Math.max(lr * FACTOR, MIN_LR); lw = 0; row.event = 'lr-drop'; bonus += 0.006; }
+      }
+      rows.push(row);
+    }
+    return rows;
+  }
+  HP.training = { schedule: schedule };
+
+  var viz = document.getElementById('training-viz');
+  if (!viz) return;
+  function el(tag, attrs, parent, text) {
+    var e = document.createElementNS(NS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  var rows = schedule(), N = rows.length;
+  var bestRow = rows.reduce(function (b, r) { return r.val < b.val ? r : b; }, rows[0]);
+  var C = {}; ['ink', 'ink-2', 'ink-3', 'line-2', 'panel-2'].forEach(function (k) { C[k] = HP.css('--' + k); });
+
+  var fb = viz.querySelector('.viz-fallback');
+  if (fb) fb.remove();
+  var head = document.createElement('div');
+  head.className = 'viz-head';
+  head.innerHTML = '<h3>A training run, round by round</h3><span class="badge-illus">Illustration</span><div class="viz-controls"><button type="button" class="icon-btn" id="train-replay">Replay</button></div>';
+  viz.appendChild(head);
+  var legend = document.createElement('ul');
+  legend.className = 'legend';
+  legend.style.margin = '0 0 6px';
+  legend.innerHTML = '<li><span class="swatch" style="background:var(--ink)"></span>quiz loss (validation)</li><li><span class="swatch dashed" style="color:var(--ink-3)"></span>training loss</li><li><span class="swatch" style="background:var(--ink-2);height:8px;width:8px;border-radius:50%"></span>new best, saved</li>';
+  viz.appendChild(legend);
+
+  var W = 760, H = 392, X0 = 64, X1 = 728, L0 = 34, L1 = 250, R0 = 292, R1 = 352;
+  var svg = el('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'train-svg', role: 'img', 'aria-label': 'Loss curves for an illustrative training run of ' + N + ' epochs, with the learning rate below' }, viz);
+  var lo = Infinity, hi = -Infinity;
+  rows.forEach(function (r) { lo = Math.min(lo, r.train, r.val); hi = Math.max(hi, r.train, r.val); });
+  lo = Math.floor(lo * 100) / 100 - 0.005; hi = Math.ceil(hi * 100) / 100;
+  function x(e) { return X0 + (e - 1) / (Math.max(N, 2) - 1) * (X1 - X0); }
+  function y(v) { return L1 - (v - lo) / (hi - lo) * (L1 - L0); }
+  var lrs = rows.map(function (r) { return r.lr; }), lrMax = Math.log10(LR0), lrMin = Math.log10(Math.min.apply(null, lrs)) - 0.15;
+  function ylr(v) { return R1 - (Math.log10(v) - lrMin) / (lrMax - lrMin) * (R1 - R0 - 6) - 3; }
+  // grid + axes
+  for (var t = Math.ceil(lo * 20) / 20; t <= hi + 1e-9; t += 0.05) {
+    el('line', { x1: X0, x2: X1, y1: y(t), y2: y(t), class: 'grid' }, svg);
+    el('text', { x: X0 - 8, y: y(t) + 4, class: 'lbl', 'text-anchor': 'end' }, svg, t.toFixed(2));
+  }
+  el('text', { x: X0, y: 14, class: 'lbl' }, svg, 'loss (lower is better)');
+  el('text', { x: X0, y: R0 - 8, class: 'lbl' }, svg, 'learning rate');
+  el('line', { x1: X0, x2: X1, y1: R1, y2: R1, stroke: C['line-2'] }, svg);
+  rows.forEach(function (r) { if (r.epoch === 1 || r.epoch % 5 === 0 || r.epoch === N) el('text', { x: x(r.epoch), y: H - 14, class: 'lbl', 'text-anchor': 'middle' }, svg, String(r.epoch)); });
+  el('text', { x: X0 - 10, y: H - 14, class: 'lbl', 'text-anchor': 'end' }, svg, 'epoch');
+  el('text', { x: X0 - 8, y: ylr(LR0) + 4, class: 'lbl', 'text-anchor': 'end' }, svg, '0.001');
+  el('text', { x: X0 - 8, y: ylr(rows[N - 1].lr) + 4, class: 'lbl', 'text-anchor': 'end' }, svg, String(rows[N - 1].lr.toPrecision(3)).replace(/0+$/, ''));
+  // reveal clip (scrubbing reveals the run up to the selected epoch)
+  var defs = el('defs', {}, svg), clip = el('clipPath', { id: 'train-clip' }, defs);
+  var clipRect = el('rect', { x: 0, y: 0, width: W, height: H }, clip);
+  var gData = el('g', { 'clip-path': 'url(#train-clip)' }, svg);
+  function path(key) { return rows.map(function (r, i) { return (i ? 'L' : 'M') + x(r.epoch).toFixed(1) + ',' + y(r[key]).toFixed(1); }).join(' '); }
+  el('path', { d: path('train'), fill: 'none', stroke: C['ink-3'], 'stroke-width': 2, 'stroke-dasharray': '5 4' }, gData);
+  el('path', { d: path('val'), fill: 'none', stroke: C.ink, 'stroke-width': 2.5 }, gData);
+  // LR step plot
+  var dlr = '';
+  rows.forEach(function (r, i) {
+    var xa = x(r.epoch) - (i ? (x(2) - x(1)) / 2 : 0), xb = x(r.epoch) + (i < N - 1 ? (x(2) - x(1)) / 2 : 0);
+    dlr += (i ? 'L' : 'M') + xa.toFixed(1) + ',' + ylr(r.lr).toFixed(1) + ' L' + xb.toFixed(1) + ',' + ylr(r.lr).toFixed(1) + ' ';
+  });
+  el('path', { d: dlr, fill: 'none', stroke: C['ink-2'], 'stroke-width': 2 }, gData);
+  // markers
+  rows.forEach(function (r) {
+    if (r.event === 'checkpoint') el('circle', { cx: x(r.epoch), cy: y(r.val), r: 4.5, fill: C['ink-2'], stroke: C['panel-2'], 'stroke-width': 2 }, gData);
+    if (r.event === 'lr-drop') {
+      var xx = x(r.epoch) + (x(2) - x(1)) / 2;
+      el('path', { d: 'M' + (xx - 5) + ',' + (R0 - 2) + ' L' + (xx + 5) + ',' + (R0 - 2) + ' L' + xx + ',' + (R0 + 6) + ' Z', fill: C.ink }, gData);
+    }
+  });
+  var last = rows[N - 1];
+  el('line', { x1: x(last.epoch), x2: x(last.epoch), y1: L0, y2: R1, stroke: C.ink, 'stroke-dasharray': '3 4' }, gData);
+  el('text', { x: x(last.epoch) - 6, y: L0 + 12, class: 'lbl-b', 'text-anchor': 'end' }, gData, 'stopped');
+  el('circle', { cx: x(bestRow.epoch), cy: y(bestRow.val), r: 8, fill: 'none', stroke: C.ink, 'stroke-width': 1.5 }, gData);
+  el('text', { x: x(bestRow.epoch), y: y(bestRow.val) + 24, class: 'lbl-b', 'text-anchor': 'middle' }, gData, 'best: kept');
+  // cursor
+  var cursor = el('line', { y1: L0, y2: R1, stroke: C['ink-2'], 'stroke-width': 1 }, svg);
+  var cdot = el('circle', { r: 5, fill: C.ink }, svg);
+
+  var scrub = document.createElement('div');
+  scrub.className = 'scrub';
+  scrub.innerHTML = '<label for="train-epoch">Epoch</label><input type="range" id="train-epoch" min="1" max="' + N + '" step="1" value="' + N + '"><output class="num" id="train-epoch-out">' + N + '</output>';
+  viz.appendChild(scrub);
+  var readout = document.createElement('div');
+  readout.className = 'train-readout';
+  readout.setAttribute('aria-live', 'polite');
+  readout.innerHTML = '<div class="nums"><span>training loss <b id="train-tl"></b></span><span>quiz loss <b id="train-vl"></b></span><span>learning rate <b id="train-lr"></b></span></div><div class="event" id="train-event"></div>';
+  viz.appendChild(readout);
+  var input = document.getElementById('train-epoch'), out = document.getElementById('train-epoch-out');
+  function fmtLR(v) { return v.toPrecision(3).replace(/\.?0+$/, '').replace(/(\.\d*?)0+$/, '$1'); }
+  function describe(r) {
+    if (r.event === 'checkpoint') return 'New best quiz score, so this version of the network is saved.';
+    if (r.event === 'lr-drop') return 'Two rounds without improvement: the learning rate is halved, to ' + fmtLR(r.lr * FACTOR) + '.';
+    if (r.event === 'early-stop') return 'Five rounds without improvement: training stops and the best version, from epoch ' + bestRow.epoch + ', is restored.';
+    return 'No improvement this round.';
+  }
+  function show(e) {
+    e = Math.max(1, Math.min(N, Math.round(e)));
+    var r = rows[e - 1];
+    input.value = String(e); out.textContent = String(e);
+    clipRect.setAttribute('width', (x(e) + (e === N ? 40 : 6)).toFixed(1));
+    cursor.setAttribute('x1', x(e)); cursor.setAttribute('x2', x(e));
+    cdot.setAttribute('cx', x(e)); cdot.setAttribute('cy', y(r.val));
+    document.getElementById('train-tl').textContent = r.train.toFixed(3);
+    document.getElementById('train-vl').textContent = r.val.toFixed(3);
+    document.getElementById('train-lr').textContent = fmtLR(r.lr);
+    document.getElementById('train-event').textContent = 'Epoch ' + e + ': ' + describe(r);
+  }
+  input.addEventListener('input', function () { stopReplay(); show(+input.value); });
+  svg.addEventListener('pointermove', function (ev) {
+    var b = svg.getBoundingClientRect(), vx = (ev.clientX - b.left) / b.width * W;
+    if (vx < X0 - 10 || vx > X1 + 10) return;
+    stopReplay();
+    show(1 + (vx - X0) / (X1 - X0) * (N - 1));
+  });
+  show(N);
+
+  // Replay: walk through the run (skipped under reduced motion, where it jumps to the end)
+  var timer = 0;
+  function stopReplay() { if (timer) { clearInterval(timer); timer = 0; } }
+  document.getElementById('train-replay').addEventListener('click', function () {
+    stopReplay();
+    if (HP.reducedMotion()) { show(N); return; }
+    var e = 1; show(e);
+    timer = setInterval(function () { e++; show(e); if (e >= N) stopReplay(); }, 380);
+  });
 })();
 </script>
 </body>
