@@ -218,6 +218,30 @@ code {
   .hero .wrap { grid-template-columns: minmax(0, 1fr); min-height: 0; }
 }
 
+.hero-stage canvas {
+  width: 100%; aspect-ratio: 4 / 3; touch-action: pan-y; cursor: grab;
+  border-radius: 10px; background: radial-gradient(closest-side, rgba(51, 140, 237, 0.06), transparent);
+}
+.hero-stage canvas:active { cursor: grabbing; }
+@media (max-width: 640px) { .hero-stage canvas { aspect-ratio: 1 / 1; } }
+.hud { margin-top: 12px; }
+.meter-row { display: grid; grid-template-columns: auto minmax(0, 1fr) 3em; gap: 14px; align-items: start; }
+.hud-label { font-size: 14px; font-weight: 700; color: var(--ink-2); line-height: 1; padding-top: 1px; }
+.meter { position: relative; height: 8px; border-radius: 999px; background: linear-gradient(90deg, var(--bkg), #3a4560 50%, var(--sig)); }
+.meter-mark {
+  position: absolute; top: 50%; left: 50%; width: 4px; height: 20px; border-radius: 2px;
+  background: var(--ink); box-shadow: 0 0 0 2px var(--panel); transform: translate(-50%, -50%);
+  transition: left 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.meter-scale { display: flex; justify-content: space-between; font-size: 13px; color: var(--ink-3); margin-top: 6px; }
+.hud-score { font-size: 16px; font-weight: 700; text-align: right; line-height: 1; }
+.hud-truth { margin: 8px 0 0; font-size: 14.5px; color: var(--ink-2); }
+@media (max-width: 520px) {
+  .meter-row { grid-template-columns: minmax(0, 1fr) 3em; row-gap: 10px; }
+  .hud-label { grid-column: 1 / -1; }
+}
+.hud-truth .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin: 0 4px 0 2px; vertical-align: baseline; }
+
 .readout {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px;
   margin: 14px 0 0; background: var(--line); border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
@@ -406,8 +430,34 @@ pre.code .n { color: #f0b860; }
       </div>
     </div>
     <div class="hero-visual">
-      <div class="viz" id="hero-viz" data-viz="hero">
-        <p class="viz-fallback">A simulated particle collision seen inside a detector: one lepton track, four jets of particles and the invisible neutrino’s missing energy.</p>
+      <div class="viz" id="hero-viz" data-viz="hero" data-illustrative>
+        <div class="viz-head">
+          <h3>Inside the detector</h3>
+          <span class="badge-illus">Illustration</span>
+          <div class="viz-controls" id="hero-controls"><button type="button" class="icon-btn" id="hero-next">New collision</button></div>
+        </div>
+        <div class="hero-stage">
+          <canvas id="hero-canvas" tabindex="0" role="img" aria-label="Animated drawing of a simulated collision inside a cylindrical particle detector. Drag or use the arrow keys to turn it."></canvas>
+        </div>
+        <div class="hud" id="hero-hud">
+          <div class="meter-row">
+            <span class="hud-label">Network score</span>
+            <div class="meter-col">
+              <div class="meter" aria-hidden="true"><div class="meter-mark" id="hero-mark"></div></div>
+              <div class="meter-scale" aria-hidden="true"><span>background-like</span><span>Higgs-like</span></div>
+            </div>
+            <output class="hud-score num" id="hero-score">…</output>
+          </div>
+          <p class="hud-truth" id="hero-truth">Waiting for the first collision.</p>
+        </div>
+        <ul class="legend" aria-label="Legend">
+          <li><span class="swatch" style="background:var(--lep)"></span>lepton</li>
+          <li><span class="swatch dashed" style="color:var(--nu)"></span>missing energy (the neutrino)</li>
+          <li><span class="swatch" style="background:var(--jet)"></span>jet</li>
+          <li><span class="swatch" style="background:var(--bjet)"></span>b-jet</li>
+          <li><span class="swatch" style="background:var(--ink-3)"></span>low-energy tracks</li>
+        </ul>
+        <p class="viz-caption">A simulated collision: one lepton track, four jets of particles and the invisible neutrino’s missing energy. The dotted line is the beam pipe. Drag, or use the arrow keys, to turn the detector.</p>
       </div>
       <dl class="readout">
         <div><dt>Collisions</dt><dd class="num">11,000,000 simulated</dd></div>
@@ -945,5 +995,346 @@ window.HiggsPage = (function () {
 })();
 </script>
 <!-- visual modules are appended below, one <script> per chapter -->
+<script id="js-hero">
+/* ============================================================
+   Hero: event generator + perspective detector display
+   ============================================================ */
+(function () {
+  'use strict';
+  var HP = window.HiggsPage;
+  var TAU = Math.PI * 2;
+
+  function gauss(rand) { var u = 1 - rand(), v = rand(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * v); }
+  function wrap(p) { while (p > Math.PI) p -= TAU; while (p < -Math.PI) p += TAU; return p; }
+  function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
+  function etaNear(rand, base, sd) { return clamp(base + gauss(rand) * sd, -2.5, 2.5); }
+
+  /* Illustrative event generator. Shapes follow the physics story (signal: b-jets from one
+     125 GeV parent, W -> jj on the far side; background: a three-jet top on one side, a
+     leptonic top on the other) but the numbers are made up for the picture. */
+  function makeEvent(kind, rand) {
+    kind = kind === 'background' ? 'background' : 'signal';
+    var jets = [], lepton, met, a = rand() * TAU - Math.PI, i;
+    if (kind === 'signal') {
+      var hEta = clamp(gauss(rand) * 0.8, -1.8, 1.8), open = 0.45 + rand() * 0.6;
+      jets.push({ pt: 55 + rand() * 70, eta: etaNear(rand, hEta, 0.3), phi: wrap(a + open / 2), btag: true });
+      jets.push({ pt: 40 + rand() * 55, eta: etaNear(rand, hEta, 0.3), phi: wrap(a - open / 2), btag: true });
+      var wPhi = a + Math.PI + gauss(rand) * 0.5, wEta = clamp(gauss(rand) * 0.9, -2, 2), wOpen = 0.6 + rand() * 0.8;
+      jets.push({ pt: 35 + rand() * 50, eta: etaNear(rand, wEta, 0.35), phi: wrap(wPhi + wOpen / 2), btag: false });
+      jets.push({ pt: 25 + rand() * 40, eta: etaNear(rand, wEta, 0.35), phi: wrap(wPhi - wOpen / 2), btag: false });
+      var lPhi = a + (rand() < 0.5 ? 1 : -1) * (Math.PI / 2 + gauss(rand) * 0.4);
+      lepton = { pt: 35 + rand() * 60, eta: etaNear(rand, 0, 1.0), phi: wrap(lPhi), q: rand() < 0.5 ? -1 : 1 };
+      met = { pt: 60 + rand() * 80, phi: wrap(lPhi + gauss(rand) * 0.6) };
+    } else {
+      var tEta = clamp(gauss(rand) * 0.9, -1.8, 1.8);
+      jets.push({ pt: 40 + rand() * 60, eta: etaNear(rand, tEta, 0.4), phi: wrap(a + gauss(rand) * 0.35), btag: true });
+      jets.push({ pt: 30 + rand() * 50, eta: etaNear(rand, tEta, 0.45), phi: wrap(a + 0.5 + rand() * 0.4), btag: false });
+      jets.push({ pt: 25 + rand() * 40, eta: etaNear(rand, tEta, 0.45), phi: wrap(a - 0.5 - rand() * 0.4), btag: false });
+      var oPhi = a + Math.PI + gauss(rand) * 0.3, oEta = clamp(gauss(rand) * 0.9, -1.8, 1.8);
+      jets.push({ pt: 35 + rand() * 55, eta: etaNear(rand, oEta, 0.4), phi: wrap(oPhi + gauss(rand) * 0.35), btag: true });
+      lepton = { pt: 30 + rand() * 50, eta: etaNear(rand, oEta, 0.5), phi: wrap(oPhi + gauss(rand) * 0.5), q: rand() < 0.5 ? -1 : 1 };
+      met = { pt: 35 + rand() * 55, phi: wrap(oPhi + gauss(rand) * 0.7) };
+    }
+    jets.sort(function (x, y) { return y.pt - x.pt; });
+    var soft = [];
+    for (i = 0; i < 26; i++) soft.push({ pt: 0.6 + rand() * 3.5, eta: clamp(gauss(rand) * 1.4, -2.5, 2.5), phi: rand() * TAU - Math.PI, q: rand() < 0.5 ? -1 : 1 });
+    return { kind: kind, lepton: lepton, met: met, jets: jets, soft: soft };
+  }
+  HP.physics = { makeEvent: makeEvent, gauss: gauss };
+
+  /* ---------- detector geometry (radius 1 = outer muon layer) ---------- */
+  var R_TRK = 0.38, Z_TRK = 0.95, R_CAL = 0.43, Z_CAL = 1.05, R_MU = 1.0, Z_MU = 1.3;
+  var LAYERS = [
+    { r: 0.38, z: 0.95, a: 0.30, lines: 0 },
+    { r: 0.43, z: 1.05, a: 0.22, lines: 0 },
+    { r: 0.57, z: 1.05, a: 0.22, lines: 8 },
+    { r: 0.61, z: 1.10, a: 0.18, lines: 0 },
+    { r: 0.80, z: 1.10, a: 0.18, lines: 8 },
+    { r: 0.90, z: 1.30, a: 0.14, lines: 0 },
+    { r: 1.00, z: 1.30, a: 0.16, lines: 12 }
+  ];
+
+  /* Helix through the origin in a solenoid field along z. */
+  function helix(pt, eta, phi0, q, rMax, zMax, extendTo) {
+    var Rc = Math.max(0.02, pt * 0.03), sh = Math.sinh(eta), pts = [], n = 40, k;
+    var sMax = 2 * Rc > rMax ? 2 * Rc * Math.asin(rMax / (2 * Rc)) : 1.6 * Math.PI * Rc;
+    if (Math.abs(sh) * sMax > zMax) sMax = zMax / Math.abs(sh);
+    for (k = 0; k <= n; k++) {
+      var s = sMax * k / n, ang = phi0 - q * s / Rc;
+      pts.push([-(Rc / q) * (Math.sin(ang) - Math.sin(phi0)), (Rc / q) * (Math.cos(ang) - Math.cos(phi0)), s * sh]);
+    }
+    if (extendTo) {
+      var L = pts[n], P = pts[n - 1], dx = L[0] - P[0], dy = L[1] - P[1], dz = L[2] - P[2];
+      var dr = Math.hypot(dx, dy) || 1e-6;
+      for (k = 1; k <= 8; k++) {
+        var tt = (extendTo - R_TRK) * k / 8 / dr, nz = L[2] + dz * tt;
+        if (Math.abs(nz) > Z_MU) break;
+        pts.push([L[0] + dx * tt, L[1] + dy * tt, nz]);
+      }
+    }
+    return pts;
+  }
+
+  function build(ev, rand) {
+    var tracks = [], towers = [], labels = [];
+    ev.soft.forEach(function (s) { tracks.push({ pts: helix(s.pt, s.eta, s.phi, s.q, R_TRK, Z_TRK), col: 'soft', w: 0.8, a: 0.45 }); });
+    ev.jets.forEach(function (j, idx) {
+      var col = j.btag ? 'bjet' : 'jet', n = 6 + Math.floor(rand() * 5), i;
+      for (i = 0; i < n; i++) {
+        var frac = (0.25 + rand()) / n;
+        tracks.push({ pts: helix(Math.max(2, j.pt * frac * 0.9), clamp(j.eta + gauss(rand) * 0.11, -2.5, 2.5), j.phi + gauss(rand) * 0.11, rand() < 0.5 ? -1 : 1, R_TRK, Z_TRK), col: col, w: 1.1, a: 0.85 });
+      }
+      var len = 0.07 + 0.09 * Math.log(1 + j.pt / 12);
+      towers.push({ eta: j.eta, phi: j.phi, r0: R_CAL, r1: Math.min(0.79, R_CAL + len), col: col, w: 9 });
+      for (i = 0; i < 2; i++) towers.push({ eta: j.eta + gauss(rand) * 0.12, phi: j.phi + gauss(rand) * 0.12, r0: R_CAL, r1: R_CAL + len * (0.25 + rand() * 0.3), col: col, w: 6 });
+      labels.push({ eta: j.eta, phi: j.phi, r: Math.min(0.79, R_CAL + len) + 0.06, text: (j.btag ? 'b-jet ' : 'jet ') + (idx + 1), col: col });
+    });
+    var l = ev.lepton;
+    tracks.push({ pts: helix(l.pt, l.eta, l.phi, l.q, R_TRK, Z_TRK, R_MU), col: 'lep', w: 1.8, a: 1 });
+    labels.push({ eta: l.eta, phi: l.phi, r: 1.06, text: 'lepton', col: 'lep' });
+    var metLen = 0.28 + Math.min(0.62, ev.met.pt / 220);
+    labels.push({ eta: 0, phi: ev.met.phi, r: metLen + 0.08, text: 'missing energy', col: 'nu', flat: true });
+    return { tracks: tracks, towers: towers, labels: labels, metLen: metLen };
+  }
+
+  /* ---------- rendering ---------- */
+  var viz = document.getElementById('hero-viz');
+  var canvas = document.getElementById('hero-canvas');
+  if (!viz || !canvas) return;
+  var rand = HP.rng(20141402);
+  var st = { yaw: 0.95, pitch: 0.32, dragging: false, lastInteract: -1e9, t0: 0, age: 0, ev: null, geo: null, score: 0.5, n: 0, revealed: false };
+  var COL = {};
+  ['lep', 'nu', 'jet', 'bjet', 'ink', 'ink-2', 'ink-3', 'sig', 'bkg'].forEach(function (k) { COL[k] = HP.css('--' + k); });
+  COL.soft = COL['ink-3'];
+  var S = null;
+  // setupCanvas reports its state through the callback (also synchronously, on first sizing).
+  HP.setupCanvas(canvas, function (s) { S = s; redraw(); });
+
+  var scoreEl = document.getElementById('hero-score'), markEl = document.getElementById('hero-mark'), truthEl = document.getElementById('hero-truth');
+
+  function newEvent(t) {
+    var kind = rand() < 0.5 ? 'signal' : 'background';
+    st.ev = makeEvent(kind, rand);
+    st.geo = build(st.ev, rand);
+    st.score = clamp((kind === 'signal' ? 0.7 : 0.3) + gauss(rand) * 0.16, 0.03, 0.97);
+    st.t0 = t; st.n++; st.revealed = false;
+    scoreEl.textContent = '…';
+    truthEl.textContent = 'Measuring collision ' + st.n + '…';
+  }
+  function reveal() {
+    if (st.revealed) return;
+    st.revealed = true;
+    var s = st.score, sig = st.ev.kind === 'signal', saysSig = s >= 0.5;
+    markEl.style.left = (s * 100).toFixed(1) + '%';
+    scoreEl.textContent = s.toFixed(2);
+    truthEl.innerHTML = '';
+    var d = document.createElement('span'); d.className = 'dot'; d.style.background = sig ? COL.sig : COL.bkg;
+    truthEl.appendChild(document.createTextNode('Simulated as '));
+    truthEl.appendChild(d);
+    truthEl.appendChild(document.createTextNode((sig ? 'Higgs-like signal' : 'top-quark background') + '. ' + (saysSig === sig ? 'The network got this one right.' : 'This one fooled the network.')));
+  }
+
+  function ease(x) { x = clamp(x, 0, 1); return 1 - Math.pow(1 - x, 3); }
+
+  function draw(age) {
+    var c = S.ctx, w = S.w, h = S.h;
+    c.setTransform(S.dpr, 0, 0, S.dpr, 0, 0);
+    c.globalCompositeOperation = 'source-over';
+    c.globalAlpha = 1;
+    c.clearRect(0, 0, w, h);
+    // Weak perspective: a distant camera, scaled so the whole detector fits the frame.
+    var D = 6.5, f = Math.min(w / 3.5, h / 2.6) * D;
+    var cy = Math.cos(st.yaw), sy = Math.sin(st.yaw), cp = Math.cos(st.pitch), sp = Math.sin(st.pitch);
+    function P(x, y, z) {
+      var X = x * cy + z * sy, Z = -x * sy + z * cy;
+      var Y2 = y * cp - Z * sp, Z2 = y * sp + Z * cp, k = f / (Z2 + D);
+      return [w / 2 + X * k, h / 2 - Y2 * k, k];
+    }
+    function poly(pts, upto) {
+      var n = Math.max(1, Math.floor((pts.length - 1) * upto)), p = P(pts[0][0], pts[0][1], pts[0][2]), i;
+      c.beginPath(); c.moveTo(p[0], p[1]);
+      for (i = 1; i <= n; i++) { p = P(pts[i][0], pts[i][1], pts[i][2]); c.lineTo(p[0], p[1]); }
+      return p;
+    }
+
+    // detector wireframe
+    c.lineWidth = 1;
+    LAYERS.forEach(function (L) {
+      c.strokeStyle = 'rgba(130, 150, 195,' + L.a + ')';
+      [-1, 1].forEach(function (sgn) {
+        c.beginPath();
+        for (var i = 0; i <= 72; i++) {
+          var th = TAU * i / 72, p = P(L.r * Math.cos(th), L.r * Math.sin(th), sgn * L.z);
+          if (i) c.lineTo(p[0], p[1]); else c.moveTo(p[0], p[1]);
+        }
+        c.stroke();
+      });
+      for (var k = 0; k < L.lines; k++) {
+        var th = TAU * k / L.lines, a = P(L.r * Math.cos(th), L.r * Math.sin(th), -L.z), b = P(L.r * Math.cos(th), L.r * Math.sin(th), L.z);
+        c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
+      }
+    });
+    var b0 = P(0, 0, -1.55), b1 = P(0, 0, 1.55);
+    c.strokeStyle = 'rgba(168, 179, 199, 0.35)'; c.setLineDash([2, 5]);
+    c.beginPath(); c.moveTo(b0[0], b0[1]); c.lineTo(b1[0], b1[1]); c.stroke(); c.setLineDash([]);
+
+    if (!st.geo) return;
+    var HIT = 0.35, grow = ease((age - HIT) / 0.8), towersG = ease((age - 0.95) / 0.5), late = clamp((age - 1.3) / 0.4, 0, 1);
+    var fade = age > 5.0 ? clamp(1 - (age - 5.0) / 0.45, 0, 1) : 1;
+
+    // incoming protons
+    if (age < HIT) {
+      var pz = 1.55 * (1 - age / HIT);
+      [pz, -pz].forEach(function (z) {
+        var p = P(0, 0, z);
+        c.globalCompositeOperation = 'lighter';
+        var g = c.createRadialGradient(p[0], p[1], 0, p[0], p[1], 10);
+        g.addColorStop(0, 'rgba(255,255,255,0.95)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+        c.fillStyle = g; c.beginPath(); c.arc(p[0], p[1], 10, 0, TAU); c.fill();
+      });
+      c.globalCompositeOperation = 'source-over';
+      return;
+    }
+
+    c.globalAlpha = fade;
+    c.globalCompositeOperation = 'lighter';
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    // tracks: soft halo pass, then core pass
+    st.geo.tracks.forEach(function (tr) {
+      var col = COL[tr.col];
+      c.strokeStyle = col; c.globalAlpha = fade * tr.a * 0.16; c.lineWidth = tr.w * 3.2;
+      poly(tr.pts, grow); c.stroke();
+      c.globalAlpha = fade * tr.a; c.lineWidth = tr.w;
+      poly(tr.pts, grow); c.stroke();
+    });
+    // calorimeter towers
+    if (towersG > 0) {
+      c.lineCap = 'butt';
+      st.geo.towers.forEach(function (tw) {
+        var sh = Math.sinh(tw.eta), r1 = tw.r0 + (tw.r1 - tw.r0) * towersG;
+        var s0 = 1, s1 = 1;
+        if (Math.abs(tw.r0 * sh) > Z_CAL) s0 = Z_CAL / Math.abs(tw.r0 * sh);
+        if (Math.abs(r1 * sh) > Z_CAL) s1 = Z_CAL / Math.abs(r1 * sh);
+        var a = P(tw.r0 * s0 * Math.cos(tw.phi), tw.r0 * s0 * Math.sin(tw.phi), tw.r0 * s0 * sh);
+        var b = P(r1 * s1 * Math.cos(tw.phi), r1 * s1 * Math.sin(tw.phi), r1 * s1 * sh);
+        c.strokeStyle = COL[tw.col];
+        c.globalAlpha = fade * 0.42; c.lineWidth = tw.w * a[2] / 150;
+        c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
+        c.globalAlpha = fade * 0.9; c.lineWidth = Math.max(1, tw.w * a[2] / 560);
+        c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
+      });
+      c.lineCap = 'round';
+    }
+    // collision flash
+    if (age < HIT + 0.5) {
+      var o = P(0, 0, 0), fl = 1 - (age - HIT) / 0.5, rad = 14 + 40 * (1 - fl);
+      var g2 = c.createRadialGradient(o[0], o[1], 0, o[0], o[1], rad);
+      g2.addColorStop(0, 'rgba(255, 236, 200,' + (0.9 * fl) + ')'); g2.addColorStop(1, 'rgba(255, 200, 120, 0)');
+      c.globalAlpha = 1; c.fillStyle = g2; c.beginPath(); c.arc(o[0], o[1], rad, 0, TAU); c.fill();
+    }
+    c.globalCompositeOperation = 'source-over';
+    // missing-energy arrow (dashed, transverse plane)
+    if (late > 0) {
+      var L2 = st.geo.metLen * late, ph = st.ev.met.phi;
+      var o2 = P(0, 0, 0), tip = P(L2 * Math.cos(ph), L2 * Math.sin(ph), 0);
+      var l1 = P((L2 - 0.06) * Math.cos(ph + 0.12), (L2 - 0.06) * Math.sin(ph + 0.12), 0);
+      var l2 = P((L2 - 0.06) * Math.cos(ph - 0.12), (L2 - 0.06) * Math.sin(ph - 0.12), 0);
+      c.globalAlpha = fade; c.strokeStyle = COL.nu; c.lineWidth = 2; c.setLineDash([6, 5]);
+      c.beginPath(); c.moveTo(o2[0], o2[1]); c.lineTo(tip[0], tip[1]); c.stroke(); c.setLineDash([]);
+      c.beginPath(); c.moveTo(l1[0], l1[1]); c.lineTo(tip[0], tip[1]); c.lineTo(l2[0], l2[1]); c.stroke();
+    }
+    // direct labels
+    if (late > 0) {
+      c.globalAlpha = fade * late;
+      c.font = '700 12px "Atkinson Hyperlegible", system-ui, sans-serif';
+      c.textBaseline = 'middle';
+      var tech = HP.depth.get() === 'technical', boxes = [];
+      st.geo.labels.forEach(function (lb) {
+        if (!tech && (lb.col === 'jet' || lb.col === 'bjet')) return; // jets are labelled in technical mode
+        var sh = lb.flat ? 0 : Math.sinh(lb.eta), r = lb.r, s = 1;
+        if (!lb.flat && Math.abs(r * sh) > Z_MU) s = Z_MU / Math.abs(r * sh);
+        var p = P(r * s * Math.cos(lb.phi), r * s * Math.sin(lb.phi), r * s * sh);
+        var tw2 = c.measureText(lb.text).width;
+        boxes.push({ lb: lb, w: tw2, x: clamp(p[0] - tw2 / 2, 4, w - tw2 - 4), y: clamp(p[1], 10, h - 10) });
+      });
+      // greedy de-overlap: push later labels down until they clear the ones already placed
+      boxes.sort(function (m, n) { return m.y - n.y; });
+      boxes.forEach(function (b, i) {
+        for (var tries = 0; tries < 8; tries++) {
+          var hit = false;
+          for (var j = 0; j < i; j++) {
+            var o = boxes[j];
+            if (b.x < o.x + o.w + 10 && o.x < b.x + b.w + 10 && Math.abs(b.y - o.y) < 20) { hit = true; break; }
+          }
+          if (!hit) break;
+          b.y = Math.min(h - 10, b.y + 20);
+        }
+        c.fillStyle = 'rgba(7, 10, 18, 0.72)'; c.fillRect(b.x - 4, b.y - 9, b.w + 8, 18);
+        c.fillStyle = COL['ink-2']; c.fillText(b.lb.text, b.x, b.y);
+        c.fillStyle = COL[b.lb.col]; c.fillRect(b.x - 4, b.y + 8, b.w + 8, 1.5);
+      });
+    }
+    c.globalAlpha = 1;
+  }
+
+  function redraw() { draw(st.age); }
+
+  var ctrl = HP.animate(viz, function (t, dt) {
+    if (!st.ev) newEvent(t);
+    if (!st.dragging && t - st.lastInteract > 2500) st.yaw += dt * 0.00012;
+    st.age = (t - st.t0) / 1000;
+    if (st.age > 5.5) { newEvent(t); st.age = 0; }
+    if (st.age > 1.3) reveal();
+    draw(st.age);
+  }, {
+    controls: document.getElementById('hero-controls'),
+    onStatic: function (t) {
+      if (!st.ev) newEvent(t);
+      if (HP.reducedMotion()) { st.age = 3; reveal(); }
+      draw(st.age);
+    }
+  });
+
+  document.getElementById('hero-next').addEventListener('click', function () {
+    newEvent(ctrl.time());
+    if (!ctrl.running()) { st.age = 3; reveal(); draw(st.age); }
+  });
+
+  // drag to orbit (horizontal drags on touch; vertical swipes scroll the page)
+  var px = 0, py = 0;
+  canvas.addEventListener('pointerdown', function (e) {
+    st.dragging = true; px = e.clientX; py = e.clientY;
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+  });
+  canvas.addEventListener('pointermove', function (e) {
+    if (!st.dragging) return;
+    st.yaw += (e.clientX - px) * 0.008;
+    if (e.pointerType === 'mouse') st.pitch = clamp(st.pitch + (e.clientY - py) * 0.004, -0.25, 1.1);
+    px = e.clientX; py = e.clientY; st.lastInteract = ctrl.time();
+    if (!ctrl.running()) redraw();
+  });
+  function endDrag() { st.dragging = false; st.lastInteract = ctrl.time(); }
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+  canvas.addEventListener('keydown', function (e) {
+    var used = true;
+    if (e.key === 'ArrowLeft') st.yaw -= 0.15;
+    else if (e.key === 'ArrowRight') st.yaw += 0.15;
+    else if (e.key === 'ArrowUp') st.pitch = clamp(st.pitch - 0.1, -0.25, 1.1);
+    else if (e.key === 'ArrowDown') st.pitch = clamp(st.pitch + 0.1, -0.25, 1.1);
+    else used = false;
+    if (used) { e.preventDefault(); st.lastInteract = ctrl.time(); if (!ctrl.running()) redraw(); }
+  });
+
+  HP.depth.onChange(function () { if (!ctrl.running()) redraw(); });
+
+  HP.hooks.hero = {
+    yaw: function () { return st.yaw; },
+    eventKind: function () { return st.ev ? st.ev.kind : ''; },
+    score: function () { return st.score; },
+    running: function () { return ctrl.running(); }
+  };
+})();
+</script>
 </body>
 </html>
