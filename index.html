@@ -449,6 +449,43 @@ code {
 .train-readout .nums b { color: var(--ink); font-variant-numeric: tabular-nums; }
 .train-readout .event { color: var(--ink); }
 
+/* AMS lab */
+.ams-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 14px 28px; align-items: end; margin-bottom: 16px; }
+@media (max-width: 860px) { .ams-controls { grid-template-columns: minmax(0, 1fr); } }
+.ctl label { display: flex; justify-content: space-between; gap: 10px; font-size: 14.5px; font-weight: 700; color: var(--ink-2); margin-bottom: 6px; }
+.ctl output { color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ctl input[type="range"] { width: 100%; accent-color: var(--ink); }
+.ams-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (min-width: 1000px) { .ams-grid { grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); } }
+.ams-viz-svg { width: 100%; height: auto; touch-action: pan-y; }
+.ams-viz-svg .lbl { font: 12.5px var(--sans); fill: var(--ink-3); }
+.ams-viz-svg .lbl-b { font: 700 13px var(--sans); fill: var(--ink); }
+.ams-viz-svg .grid { stroke: rgba(130, 150, 195, 0.12); }
+.ams-hist svg { cursor: ew-resize; }
+.ams-big { margin: 0; display: flex; align-items: baseline; gap: 12px; }
+.ams-big span { font-size: 15px; font-weight: 700; color: var(--ink-2); }
+.ams-big output { font: 600 3.4rem/1 var(--serif); color: var(--ink); font-variant-numeric: tabular-nums; }
+.ams-verdict { margin: 6px 0 0; font-size: 15.5px; color: var(--ink); }
+.icon-array { display: grid; grid-template-columns: repeat(10, 16px); gap: 5px; margin: 14px 0 8px; }
+.icon-dot { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--line-2); }
+.icon-dot.sig { background: var(--sig); border-color: var(--sig); }
+.icon-dot.bkg { background: var(--bkg); border-color: var(--bkg); }
+.icon-note { font-size: 14.5px; color: var(--ink-2); margin: 0; }
+.ams-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 20px; }
+@media (max-width: 1000px) { .ams-row { grid-template-columns: minmax(0, 1fr); } }
+.ams-row figure { margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: rgba(7, 10, 18, 0.35); }
+.ams-row figcaption { font-size: 14.5px; font-weight: 700; color: var(--ink); margin-bottom: 6px; }
+.cm { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.cm th, .cm td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+.cm th { color: var(--ink-3); font-weight: 700; font-size: 12.5px; }
+.cm td { color: var(--ink-3); }
+.cm td b { display: block; font-size: 16px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.mbar { display: grid; grid-template-columns: 5.4em minmax(0, 1fr) 3.4em; gap: 8px; align-items: center; font-size: 13.5px; color: var(--ink-2); margin-top: 7px; }
+.mbar .track { height: 8px; border-radius: 4px; background: var(--panel-2); overflow: hidden; }
+.mbar .fill { height: 100%; background: var(--ink-2); border-radius: 4px; }
+.mbar b { color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
+.ams-formula { font-size: 15px; color: var(--ink-2); margin: 16px 0 0; overflow-x: auto; }
+
 /* legends (identity never colour-alone) */
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; color: var(--ink-2); margin: 10px 0 0; padding: 0; list-style: none; }
 .legend li { display: inline-flex; align-items: center; gap: 7px; }
@@ -800,7 +837,7 @@ pre.code .n { color: #f0b860; }
       <p class="lead">The network gives every collision a score between 0 and 1. To claim a discovery, physicists pick a cut-off and keep only the collisions that score above it.</p>
       <p>Set the cut-off too low and thousands of look-alikes sneak in. Set it too high and the real signal gets thrown away. The <button type="button" class="term" data-term="ams">AMS score</button> measures how convincing a discovery would be at each cut-off. Drag the cut-off below and watch everything update together.</p>
     </div>
-    <div class="viz" id="ams-viz" data-viz="ams">
+    <div class="viz" id="ams-viz" data-viz="ams" data-illustrative>
       <p class="viz-fallback">An interactive lab: a cut-off slider over the score distributions of signal and background events, with the AMS score, the counts of kept and rejected events, and the ROC curve updating as it moves.</p>
     </div>
     <details class="tech">
@@ -2758,6 +2795,258 @@ window.HiggsPage = (function () {
     var e = 1; show(e);
     timer = setInterval(function () { e++; show(e); if (e >= N) stopReplay(); }, 380);
   });
+})();
+</script>
+<script id="js-ams">
+/* ============================================================
+   Chapter "ams": the AMS lab (maths mirrors evaluate.py)
+   ============================================================ */
+(function () {
+  'use strict';
+  var HP = window.HiggsPage, NS = 'http://www.w3.org/2000/svg';
+  var NSIG = 200, NBKG = 50000, BR = 0.1;
+
+  /* evaluate.calculate_ams: 0 when b < 1e-6, else b_reg = b + 1/br^2 */
+  function compute(s, b, br) {
+    if (br == null) br = BR;
+    if (b < 1e-6) return 0;
+    var breg = b + 1 / (br * br);
+    return Math.sqrt(2 * ((s + breg) * Math.log(1 + s / breg) - s));
+  }
+  var base = null, memo = {};
+  function normals() {
+    if (base) return base;
+    var r = HP.rng(4308);
+    function g() { var u = 1 - r(), v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+    var zs = new Float64Array(NSIG), zb = new Float64Array(NBKG), i;
+    for (i = 0; i < NSIG; i++) zs[i] = g();
+    for (i = 0; i < NBKG; i++) zb[i] = g();
+    return (base = { zs: zs, zb: zb });
+  }
+  /* Logit-normal scores: signal centred at +d, background at -d. The default separation 0.6 gives AUC ≈ 0.88, like the published deep network. */
+  function population(sep) {
+    sep = Math.round(sep * 100) / 100;
+    if (memo[sep]) return memo[sep];
+    var nb = normals(), d = 1.45 * sep, sig = new Float64Array(NSIG), bkg = new Float64Array(NBKG), i;
+    for (i = 0; i < NSIG; i++) sig[i] = 1 / (1 + Math.exp(-(nb.zs[i] + d)));
+    for (i = 0; i < NBKG; i++) bkg[i] = 1 / (1 + Math.exp(-(nb.zb[i] - d)));
+    sig.sort(); bkg.sort();
+    return (memo[sep] = { sig: sig, bkg: bkg, sep: sep });
+  }
+  function countAbove(arr, t) {
+    var lo = 0, hi = arr.length;
+    while (lo < hi) { var mid = (lo + hi) >> 1; if (arr[mid] < t) lo = mid + 1; else hi = mid; }
+    return arr.length - lo;
+  }
+  function at(pop, t) {
+    var tp = countAbove(pop.sig, t), fp = countAbove(pop.bkg, t), fn = pop.sig.length - tp, tn = pop.bkg.length - fp;
+    return { s: tp, b: fp, tp: tp, fp: fp, tn: tn, fn: fn, ams: compute(tp, fp),
+      precision: tp + fp ? tp / (tp + fp) : 0, recall: tp / pop.sig.length, accuracy: (tp + tn) / (pop.sig.length + pop.bkg.length) };
+  }
+  function scan(pop) {
+    var best = { threshold: 0, ams: -1 };
+    for (var i = 0; i <= 200; i++) { var t = i / 200, a = at(pop, t).ams; if (a > best.ams) best = { threshold: t, ams: a }; }
+    return best;
+  }
+  function auc(pop) {
+    var sum = 0;
+    for (var i = 0; i < pop.sig.length; i++) sum += pop.bkg.length - countAbove(pop.bkg, pop.sig[i]);
+    return sum / (pop.sig.length * pop.bkg.length);
+  }
+  HP.ams = { compute: compute, population: population, at: at, scan: scan, auc: auc };
+
+  var viz = document.getElementById('ams-viz');
+  if (!viz) return;
+  function el(tag, attrs, parent, text) {
+    var e = document.createElementNS(NS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  var C = {}; ['ink', 'ink-2', 'ink-3', 'sig', 'bkg', 'line-2', 'panel-2'].forEach(function (k) { C[k] = HP.css('--' + k); });
+  var fmt = HP.fmtInt;
+
+  var fb = viz.querySelector('.viz-fallback');
+  if (fb) fb.remove();
+  viz.insertAdjacentHTML('beforeend',
+    '<div class="viz-head"><h3>The AMS lab</h3><span class="badge-illus">Illustration</span></div>' +
+    '<div class="ams-controls">' +
+      '<div class="ctl"><label for="ams-threshold"><span>Cut-off: keep collisions scoring at least</span><output id="ams-t-out">0.50</output></label><input type="range" id="ams-threshold" min="0" max="1" step="0.01" value="0.5"></div>' +
+      '<div class="ctl"><label for="ams-separation"><span>How well the network separates</span><output id="ams-auc">AUC 0.88</output></label><input type="range" id="ams-separation" min="0.2" max="0.95" step="0.05" value="0.6"></div>' +
+      '<button type="button" class="icon-btn" id="ams-best">Jump to the best cut-off</button>' +
+    '</div>' +
+    '<div class="ams-grid">' +
+      '<figure class="ams-hist" style="margin:0"></figure>' +
+      '<div class="ams-score">' +
+        '<p class="ams-big"><span>AMS</span><output id="ams-value" class="num">…</output></p>' +
+        '<p class="ams-verdict" id="ams-verdict"></p>' +
+        '<div class="icon-array" id="icon-array" aria-hidden="true"></div>' +
+        '<p class="icon-note" id="icon-note" aria-live="polite"></p>' +
+      '</div>' +
+    '</div>' +
+    '<div class="ams-row">' +
+      '<figure id="ams-curve-fig"><figcaption>AMS at every cut-off</figcaption></figure>' +
+      '<figure id="ams-roc-fig"><figcaption>ROC curve</figcaption></figure>' +
+      '<figure id="ams-cm-fig"><figcaption>Kept and rejected</figcaption></figure>' +
+    '</div>' +
+    '<p class="ams-formula tech-only" id="ams-formula"></p>' +
+    '<p class="viz-caption">Simulated scores: 200 signal collisions hidden among 50,000 background ones. The cut-off starts at 0.5, the value <code>AMSMetric</code> uses during training. The separation starts at AUC 0.88, like the published deep network; push it to the top and the best cut-off crosses the 5σ discovery bar.</p>');
+
+  var tIn = document.getElementById('ams-threshold'), sIn = document.getElementById('ams-separation');
+  var icons = document.getElementById('icon-array');
+  for (var i = 0; i < 100; i++) { var d = document.createElement('span'); d.className = 'icon-dot'; icons.appendChild(d); }
+  var dots = Array.prototype.slice.call(icons.children);
+
+  /* ---------- histograms: background and signal, each with its own scale ---------- */
+  var HW = 640, HH = 300, HX0 = 16, HX1 = 624, BINS = 40;
+  var hsvg = el('svg', { viewBox: '0 0 ' + HW + ' ' + HH, class: 'ams-viz-svg', role: 'img', 'aria-label': 'Network scores for background and signal collisions, with the cut-off line' }, viz.querySelector('.ams-hist'));
+  var panels = [{ key: 'bkg', y0: 26, y1: 128, col: C.bkg, title: 'Background: 50,000 collisions' }, { key: 'sig', y0: 168, y1: 270, col: C.sig, title: 'Signal: 200 collisions' }];
+  panels.forEach(function (p) {
+    el('text', { x: HX0, y: p.y0 - 8, class: 'lbl-b' }, hsvg, p.title);
+    el('line', { x1: HX0, x2: HX1, y1: p.y1, y2: p.y1, stroke: C['line-2'] }, hsvg);
+    p.bars = [];
+    for (var b = 0; b < BINS; b++) p.bars.push(el('rect', { x: HX0 + b * (HX1 - HX0) / BINS + 1, width: (HX1 - HX0) / BINS - 2, rx: 1.5, fill: p.col }, hsvg));
+  });
+  [0, 0.25, 0.5, 0.75, 1].forEach(function (t) { el('text', { x: HX0 + t * (HX1 - HX0), y: HH - 8, class: 'lbl', 'text-anchor': t === 0 ? 'start' : t === 1 ? 'end' : 'middle' }, hsvg, t === 0 ? '0 (background-like)' : t === 1 ? 'score 1 (Higgs-like)' : String(t)); });
+  el('text', { x: HX1, y: panels[0].y0 - 8, class: 'lbl', 'text-anchor': 'end' }, hsvg, 'each panel has its own scale');
+  var keptBand = el('rect', { y: 14, height: 262, fill: 'rgba(233, 238, 247, 0.04)' }, hsvg);
+  hsvg.insertBefore(keptBand, hsvg.firstChild);
+  var cut = el('line', { y1: 14, y2: 276, stroke: C.ink, 'stroke-width': 2 }, hsvg);
+  var handle = el('circle', { cy: 148, r: 9, fill: C.ink, stroke: C['panel-2'], 'stroke-width': 3 }, hsvg);
+  var cutLbl = el('text', { y: 152, class: 'lbl-b' }, hsvg, 'cut-off');
+  function setFromX(clientX) {
+    var r = hsvg.getBoundingClientRect(), vx = (clientX - r.left) / r.width * HW;
+    var t = Math.max(0, Math.min(1, (vx - HX0) / (HX1 - HX0)));
+    tIn.value = (Math.round(t * 100) / 100).toFixed(2); update();
+  }
+  var dragging = false;
+  hsvg.addEventListener('pointerdown', function (e) { dragging = true; try { hsvg.setPointerCapture(e.pointerId); } catch (er) {} setFromX(e.clientX); });
+  hsvg.addEventListener('pointermove', function (e) { if (dragging) setFromX(e.clientX); });
+  hsvg.addEventListener('pointerup', function () { dragging = false; });
+  hsvg.addEventListener('pointercancel', function () { dragging = false; });
+
+  /* ---------- AMS curve ---------- */
+  var AW = 300, AH = 196, AX0 = 30, AX1 = 290, AY0 = 14, AY1 = 164;
+  var asvg = el('svg', { viewBox: '0 0 ' + AW + ' ' + AH, class: 'ams-viz-svg', role: 'img', 'aria-label': 'AMS as a function of the cut-off, with the best cut-off marked' }, document.getElementById('ams-curve-fig'));
+  el('line', { x1: AX0, x2: AX1, y1: AY1, y2: AY1, stroke: C['line-2'] }, asvg);
+  [0, 0.5, 1].forEach(function (t) { el('text', { x: AX0 + t * (AX1 - AX0), y: AY1 + 16, class: 'lbl', 'text-anchor': t === 0 ? 'start' : t === 1 ? 'end' : 'middle' }, asvg, t === 1 ? '1 cut-off' : String(t)); });
+  var aPath = el('path', { fill: 'none', stroke: C.ink, 'stroke-width': 2 }, asvg);
+  var aBest = el('circle', { r: 6, fill: 'none', stroke: C.ink, 'stroke-width': 1.5 }, asvg);
+  var aBestLbl = el('text', { class: 'lbl-b', 'text-anchor': 'middle' }, asvg, 'best');
+  var aDot = el('circle', { r: 4.5, fill: C.ink }, asvg);
+  var aMaxLbl = el('text', { x: AX0 - 6, y: AY0 + 4, class: 'lbl', 'text-anchor': 'end' }, asvg, '');
+  var aHover = el('text', { x: AX1, y: AY0 + 4, class: 'lbl', 'text-anchor': 'end' }, asvg, '');
+  var aGuide = el('line', { y1: AY0, y2: AY1, stroke: C['ink-3'], 'stroke-dasharray': '2 3', visibility: 'hidden' }, asvg);
+
+  /* ---------- ROC ---------- */
+  var RW = 240, RH = 210, RX0 = 34, RX1 = 226, RY0 = 10, RY1 = 186;
+  var rsvg = el('svg', { viewBox: '0 0 ' + RW + ' ' + RH, class: 'ams-viz-svg', role: 'img', 'aria-label': 'ROC curve: signal kept against background kept, with the current cut-off marked' }, document.getElementById('ams-roc-fig'));
+  el('rect', { x: RX0, y: RY0, width: RX1 - RX0, height: RY1 - RY0, fill: 'none', stroke: C['line-2'] }, rsvg);
+  el('line', { x1: RX0, y1: RY1, x2: RX1, y2: RY0, stroke: C['ink-3'], 'stroke-dasharray': '3 4' }, rsvg);
+  el('text', { x: (RX0 + RX1) / 2, y: RH - 4, class: 'lbl', 'text-anchor': 'middle' }, rsvg, 'background kept (false positive rate)');
+  el('text', { x: 12, y: (RY0 + RY1) / 2, class: 'lbl', 'text-anchor': 'middle', transform: 'rotate(-90 12 ' + (RY0 + RY1) / 2 + ')' }, rsvg, 'signal kept');
+  var rPath = el('path', { fill: 'none', stroke: C.ink, 'stroke-width': 2 }, rsvg);
+  var rDot = el('circle', { r: 5, fill: C.ink, stroke: C['panel-2'], 'stroke-width': 2 }, rsvg);
+  var rAuc = el('text', { x: RX1 - 6, y: RY1 - 10, class: 'lbl-b', 'text-anchor': 'end' }, rsvg, '');
+
+  /* ---------- confusion matrix + metric bars ---------- */
+  var cmFig = document.getElementById('ams-cm-fig');
+  cmFig.insertAdjacentHTML('beforeend',
+    '<table class="cm"><thead><tr><th></th><th>Kept</th><th>Rejected</th></tr></thead><tbody>' +
+    '<tr><th>Really signal</th><td><b id="cm-tp"></b><span class="tech-only">true positives</span></td><td><b id="cm-fn"></b><span class="tech-only">false negatives</span></td></tr>' +
+    '<tr><th>Really background</th><td><b id="cm-fp"></b><span class="tech-only">false positives</span></td><td><b id="cm-tn"></b><span class="tech-only">true negatives</span></td></tr>' +
+    '</tbody></table>' +
+    '<div class="mbar"><span>precision</span><div class="track"><div class="fill" id="mb-p"></div></div><b id="mv-p"></b></div>' +
+    '<div class="mbar"><span>recall</span><div class="track"><div class="fill" id="mb-r"></div></div><b id="mv-r"></b></div>' +
+    '<div class="mbar"><span>accuracy</span><div class="track"><div class="fill" id="mb-a"></div></div><b id="mv-a"></b></div>' +
+    '<p class="icon-note" style="margin-top:10px;font-size:13.5px">Accuracy looks great only because nearly every collision is background. That’s why physicists judge a search by AMS instead.</p>');
+
+  /* ---------- update ---------- */
+  var pop = null, curve = null, best = null;
+  function rebuild() {
+    pop = population(+sIn.value);
+    best = scan(pop);
+    curve = [];
+    for (var k = 0; k <= 200; k++) curve.push(at(pop, k / 200));
+    document.getElementById('ams-auc').textContent = 'AUC ' + auc(pop).toFixed(2);
+    // histogram heights (own scale per panel)
+    panels.forEach(function (p) {
+      var arr = pop[p.key], counts = new Array(BINS).fill(0), max = 0;
+      for (var k = 0; k < arr.length; k++) counts[Math.min(BINS - 1, Math.floor(arr[k] * BINS))]++;
+      counts.forEach(function (c) { max = Math.max(max, c); });
+      p.counts = counts;
+      p.bars.forEach(function (b, k) { var h = counts[k] / max * (p.y1 - p.y0); b.setAttribute('y', (p.y1 - h).toFixed(1)); b.setAttribute('height', Math.max(0, h).toFixed(1)); });
+    });
+    var maxA = 0; curve.forEach(function (c) { maxA = Math.max(maxA, c.ams); });
+    curve.maxA = Math.max(1, Math.ceil(maxA));
+    aPath.setAttribute('d', curve.map(function (c, k) { return (k ? 'L' : 'M') + ax(k / 200).toFixed(1) + ',' + ay(c.ams).toFixed(1); }).join(' '));
+    aBest.setAttribute('cx', ax(best.threshold)); aBest.setAttribute('cy', ay(best.ams));
+    var bx = ax(best.threshold), nearRight = bx > AX1 - 50;
+    aBestLbl.setAttribute('x', nearRight ? bx - 10 : bx + 10); aBestLbl.setAttribute('y', ay(best.ams) + 4);
+    aBestLbl.setAttribute('text-anchor', nearRight ? 'end' : 'start');
+    aMaxLbl.textContent = String(curve.maxA);
+    rPath.setAttribute('d', curve.map(function (c, k) { return (k ? 'L' : 'M') + rx(c.fp / NBKG).toFixed(1) + ',' + ry(c.tp / NSIG).toFixed(1); }).join(' '));
+    rAuc.textContent = 'AUC ' + auc(pop).toFixed(2);
+  }
+  function ax(t) { return AX0 + t * (AX1 - AX0); }
+  function ay(a) { return AY1 - a / (curve ? curve.maxA : 1) * (AY1 - AY0); }
+  function rx(f) { return RX0 + f * (RX1 - RX0); }
+  function ry(f) { return RY1 - f * (RY1 - RY0); }
+  function verdict(a) {
+    if (a >= 5) return 'Discovery level: physicists claim a discovery at 5σ.';
+    if (a >= 3) return 'Evidence: above the 3σ bar physicists call “evidence”.';
+    if (a >= 1) return 'A hint, but too weak to claim anything.';
+    return 'Nothing to see: the look-alikes swamp the signal.';
+  }
+  function update() {
+    var t = +tIn.value, r = at(pop, t);
+    document.getElementById('ams-t-out').textContent = t.toFixed(2);
+    document.getElementById('ams-value').textContent = r.ams.toFixed(2);
+    document.getElementById('ams-verdict').textContent = 'About ' + r.ams.toFixed(1) + 'σ. ' + verdict(r.ams);
+    // histogram: kept bars full strength, rejected faded
+    var xc = HX0 + t * (HX1 - HX0);
+    panels.forEach(function (p) { p.bars.forEach(function (b, k) { b.setAttribute('opacity', (k + 0.5) / BINS >= t ? 0.92 : 0.22); }); });
+    keptBand.setAttribute('x', xc.toFixed(1)); keptBand.setAttribute('width', (HX1 - xc + 4).toFixed(1));
+    cut.setAttribute('x1', xc); cut.setAttribute('x2', xc);
+    handle.setAttribute('cx', xc);
+    var right = xc > HW - 120;
+    cutLbl.setAttribute('x', right ? xc - 16 : xc + 16); cutLbl.setAttribute('text-anchor', right ? 'end' : 'start');
+    cutLbl.textContent = 'cut-off ' + t.toFixed(2);
+    // icon array: of every 100 kept collisions, how many are real signal?
+    var kept = r.s + r.b, nSig = kept ? Math.round(r.precision * 100) : 0;
+    dots.forEach(function (d, k) { d.className = 'icon-dot' + (kept ? (k < nSig ? ' sig' : ' bkg') : ''); });
+    document.getElementById('icon-note').textContent = kept
+      ? 'Of every 100 collisions kept, about ' + nSig + ' are real signal. You keep ' + fmt(r.s) + ' of the 200 signal collisions and ' + fmt(r.b) + ' of the 50,000 background ones.'
+      : 'No collisions pass this cut-off, so there is nothing to discover.';
+    aDot.setAttribute('cx', ax(t)); aDot.setAttribute('cy', ay(r.ams));
+    rDot.setAttribute('cx', rx(r.fp / NBKG)); rDot.setAttribute('cy', ry(r.tp / NSIG));
+    ['tp', 'fn', 'fp', 'tn'].forEach(function (k) { document.getElementById('cm-' + k).textContent = fmt(r[k]); });
+    [['p', r.precision], ['r', r.recall], ['a', r.accuracy]].forEach(function (m) {
+      document.getElementById('mb-' + m[0]).style.width = (m[1] * 100).toFixed(1) + '%';
+      document.getElementById('mv-' + m[0]).textContent = (m[1] * 100).toFixed(m[1] > 0.995 && m[1] < 1 ? 1 : 0) + '%';
+    });
+    var breg = r.b + 1 / (BR * BR);
+    document.getElementById('ams-formula').innerHTML = r.b < 1e-6
+      ? '<span class="math">b</span> = 0, so <code>calculate_ams</code> returns 0.'
+      : '<span class="math">AMS = √(2((s + b<sub>reg</sub>) ln(1 + s/b<sub>reg</sub>) − s))</span> with <span class="math">s</span> = ' + fmt(r.s) + ', <span class="math">b</span> = ' + fmt(r.b) + ' and <span class="math">b<sub>reg</sub> = b + 1/b<sub>r</sub><sup>2</sup></span> = ' + fmt(breg) + ', giving AMS = ' + r.ams.toFixed(2) + '.';
+  }
+  asvg.addEventListener('pointermove', function (e) {
+    var b = asvg.getBoundingClientRect(), vx = (e.clientX - b.left) / b.width * AW, t = (vx - AX0) / (AX1 - AX0);
+    if (t < 0 || t > 1) { aGuide.setAttribute('visibility', 'hidden'); aHover.textContent = ''; return; }
+    var c = curve[Math.round(t * 200)];
+    aGuide.setAttribute('x1', vx); aGuide.setAttribute('x2', vx); aGuide.setAttribute('visibility', 'visible');
+    aHover.textContent = 'cut-off ' + t.toFixed(2) + ': AMS ' + c.ams.toFixed(2);
+  });
+  asvg.addEventListener('pointerleave', function () { aGuide.setAttribute('visibility', 'hidden'); aHover.textContent = ''; });
+  asvg.addEventListener('click', function (e) {
+    var b = asvg.getBoundingClientRect(), t = ((e.clientX - b.left) / b.width * AW - AX0) / (AX1 - AX0);
+    if (t >= 0 && t <= 1) { tIn.value = (Math.round(t * 100) / 100).toFixed(2); update(); }
+  });
+  tIn.addEventListener('input', update);
+  sIn.addEventListener('input', function () { rebuild(); update(); });
+  document.getElementById('ams-best').addEventListener('click', function () { tIn.value = best.threshold.toFixed(2); update(); });
+  rebuild(); update();
 })();
 </script>
 </body>
