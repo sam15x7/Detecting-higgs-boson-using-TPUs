@@ -418,6 +418,24 @@ code {
 .recipe li { margin-bottom: 7px; }
 .recipe code { font-size: 0.84em; }
 
+/* tpu */
+.tpu-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+@media (min-width: 1100px) { .tpu-layout { grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); } }
+.tpu-svg { width: 100%; height: auto; }
+.tpu-svg .lbl { font: 13px var(--sans); fill: var(--ink-2); }
+.tpu-svg .lbl-b { font: 700 13.5px var(--sans); fill: var(--ink); }
+.tpu-svg .mono { font: 12.5px var(--mono); fill: var(--code); }
+.tpu-core rect { fill: var(--panel-2); stroke: var(--line-2); stroke-width: 1.4; transition: stroke 0.25s ease; }
+.tpu-core.busy rect { stroke: var(--ink-2); }
+.tpu-core.done rect { stroke: var(--ink); }
+.tpu-steps { list-style: none; counter-reset: s; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.tpu-steps li { counter-increment: s; display: grid; grid-template-columns: 1.8em minmax(0, 1fr); gap: 8px; font-size: 15px; color: var(--ink-3); transition: color 0.2s ease; }
+.tpu-steps li::before { content: counter(s); width: 1.6em; height: 1.6em; border-radius: 50%; border: 1.5px solid currentColor; display: grid; place-items: center; font-size: 12.5px; font-weight: 700; }
+.tpu-steps li.on { color: var(--ink); }
+.tpu-side figure { margin: 0 0 18px; }
+.tpu-side figcaption { font-size: 14px; color: var(--ink-2); margin-top: 8px; }
+#systolic-canvas { width: 100%; max-width: 320px; aspect-ratio: 1 / 1; }
+
 /* legends (identity never colour-alone) */
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; color: var(--ink-2); margin: 10px 0 0; padding: 0; list-style: none; }
 .legend li { display: inline-flex; align-items: center; gap: 7px; }
@@ -713,7 +731,7 @@ pre.code .n { color: #f0b860; }
       <p class="lead">Training a network is mostly one operation repeated billions of times: multiplying one grid of numbers by another. A TPU is a chip built for exactly that.</p>
       <p>This project splits each batch of 1,024 collisions across the TPU’s 8 cores, so every core handles 128 at the same moment. The cores then pool what they learned (the <button type="button" class="term" data-term="gradient">gradients</button>) and update one shared copy of the network before the next batch arrives.</p>
     </div>
-    <div class="viz" id="tpu-viz" data-viz="tpu">
+    <div class="viz" id="tpu-viz" data-viz="tpu" data-illustrative>
       <p class="viz-fallback">A batch of 1,024 collisions is split into 8 slices of 128, one per TPU core. Each core computes gradients, the cores combine them, and all 8 apply the same update.</p>
     </div>
     <details class="tech">
@@ -2395,6 +2413,180 @@ window.HiggsPage = (function () {
     controls: document.getElementById('models-controls'),
     onStatic: function () {}
   });
+})();
+</script>
+<script id="js-tpu">
+/* ============================================================
+   Chapter "tpu": data parallelism, systolic array, fallback flow
+   ============================================================ */
+(function () {
+  'use strict';
+  var HP = window.HiggsPage, NS = 'http://www.w3.org/2000/svg', TAU = Math.PI * 2;
+  var viz = document.getElementById('tpu-viz');
+  if (!viz) return;
+  function el(tag, attrs, parent, text) {
+    var e = document.createElementNS(NS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  var C = {};
+  ['ink', 'ink-2', 'ink-3', 'sig', 'bkg', 'line-2', 'panel-2'].forEach(function (k) { C[k] = HP.css('--' + k); });
+
+  var fb = viz.querySelector('.viz-fallback');
+  if (fb) fb.remove();
+  var head = document.createElement('div');
+  head.className = 'viz-head';
+  head.innerHTML = '<h3>One training step on 8 cores</h3><span class="badge-expected">Expected: 2–3× faster training than one GPU</span><div class="viz-controls" id="tpu-controls"></div>';
+  var layout = document.createElement('div');
+  layout.className = 'tpu-layout';
+  var main = document.createElement('div'), side = document.createElement('div');
+  side.className = 'tpu-side';
+  layout.appendChild(main); layout.appendChild(side);
+  viz.appendChild(head); viz.appendChild(layout);
+
+  /* ---------- data parallelism ---------- */
+  var svg = el('svg', { viewBox: '0 0 660 380', class: 'tpu-svg', role: 'img', 'aria-label': 'A batch of 1,024 collisions is split into 8 slices of 128, one per TPU core; the cores compute gradients, combine them around a ring and apply the same update.' }, main);
+  var BX = 28, BY = 118, CELL = 8;
+  var rand = HP.rng(8);
+  el('text', { x: BX, y: BY - 34, class: 'lbl-b' }, svg, 'One batch');
+  el('text', { x: BX, y: BY - 16, class: 'lbl' }, svg, '1,024 collisions');
+  var batchG = el('g', {}, svg);
+  var slices = [];
+  for (var s = 0; s < 8; s++) {
+    // each slice: 2 rows of 16 squares (one square ≈ 4 collisions)
+    var g = el('g', {}, svg), sx = BX, sy = BY + s * 2 * CELL + s * 2;
+    for (var r = 0; r < 2; r++) for (var c = 0; c < 16; c++) el('rect', { x: c * CELL, y: r * CELL, width: CELL - 1.5, height: CELL - 1.5, rx: 1.2, fill: rand() < 0.53 ? C.sig : C.bkg, opacity: 0.85 }, g);
+    slices.push({ g: g, x0: sx, y0: sy });
+  }
+  var RX = 466, RY = 194, RR = 150;
+  var ring = el('circle', { cx: RX, cy: RY, r: RR, fill: 'none', stroke: C['line-2'], 'stroke-width': 1.5, 'stroke-dasharray': '3 5' }, svg);
+  var hub = el('g', {}, svg);
+  el('circle', { cx: RX, cy: RY, r: 50, fill: C['panel-2'], stroke: C['ink-3'], 'stroke-width': 1.2 }, hub);
+  el('text', { x: RX, y: RY - 6, class: 'lbl-b', 'text-anchor': 'middle' }, hub, 'shared model');
+  var ver = el('text', { x: RX, y: RY + 14, class: 'lbl', 'text-anchor': 'middle' }, hub, 'version 1');
+  var cores = [];
+  for (var k = 0; k < 8; k++) {
+    var a = -Math.PI / 2 + k * TAU / 8, cx = RX + RR * Math.cos(a), cy = RY + RR * Math.sin(a);
+    var cg = el('g', { class: 'tpu-core' }, svg);
+    el('rect', { x: cx - 38, y: cy - 22, width: 76, height: 44, rx: 9 }, cg);
+    el('text', { x: cx, y: cy - 5, class: 'lbl-b', 'text-anchor': 'middle' }, cg, 'Core ' + (k + 1));
+    el('text', { x: cx, y: cy + 12, class: 'lbl', 'text-anchor': 'middle' }, cg, '128 events');
+    var bar = el('rect', { x: cx - 30, y: cy + 17, width: 0, height: 2.5, rx: 1, fill: C.ink }, cg);
+    cores.push({ g: cg, x: cx, y: cy, a: a, bar: bar });
+  }
+  var packets = [];
+  for (k = 0; k < 8; k++) packets.push(el('circle', { r: 4, fill: C.ink, opacity: 0 }, svg));
+
+  // Narrow screens: crop to the ring so its labels stay readable (slices fly in from the edge).
+  function fitTpu() { svg.setAttribute('viewBox', main.clientWidth < 560 ? '274 16 388 356' : '0 0 660 380'); }
+  if (window.ResizeObserver) new ResizeObserver(fitTpu).observe(main); else window.addEventListener('resize', fitTpu);
+  fitTpu();
+
+  var steps = document.createElement('ol');
+  steps.className = 'tpu-steps';
+  steps.innerHTML =
+    '<li data-phase="split">Split: the batch of 1,024 is dealt out, 128 collisions to each of the 8 cores.</li>' +
+    '<li data-phase="compute">Compute: each core runs its 128 through the network and works out how the weights should change (the gradients).</li>' +
+    '<li data-phase="allreduce">Combine: the cores pass gradients around a ring until every core holds the combined result (an all-reduce).</li>' +
+    '<li data-phase="update">Update: every core applies the same change, so all 8 copies of the network stay identical.</li>';
+  main.appendChild(steps);
+  var stepEls = Array.prototype.slice.call(steps.children);
+
+  var PH = [['split', 1.3], ['compute', 1.4], ['allreduce', 1.7], ['update', 1.0]], CYCLE = 5.4;
+  var phase = 'split', version = 1, lastCycle = -1;
+  function ease(x) { x = Math.max(0, Math.min(1, x)); return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2; }
+  function frame(t) {
+    var sec = t / 1000, cyc = Math.floor(sec / CYCLE), u = sec % CYCLE, acc = 0, p = 0, i;
+    for (i = 0; i < PH.length; i++) { if (u < acc + PH[i][1]) { p = (u - acc) / PH[i][1]; phase = PH[i][0]; break; } acc += PH[i][1]; }
+    if (cyc !== lastCycle) { lastCycle = cyc; }
+    stepEls.forEach(function (li) { li.classList.toggle('on', li.getAttribute('data-phase') === phase); });
+    // slices fly from the batch to the cores during "split", then stay hidden until the next cycle
+    slices.forEach(function (sl, k) {
+      var tx, ty, op = 1;
+      if (phase === 'split') { var e = ease(p); tx = sl.x0 + (cores[k].x - 64 - sl.x0) * e; ty = sl.y0 + (cores[k].y - 8 - sl.y0) * e; op = 1 - 0.85 * Math.max(0, (p - 0.75) / 0.25); }
+      else { tx = sl.x0; ty = sl.y0; op = phase === 'update' ? Math.min(1, p * 1.4) * 0.9 : 0.12; }
+      sl.g.setAttribute('transform', 'translate(' + tx.toFixed(1) + ',' + ty.toFixed(1) + ') scale(' + (phase === 'split' ? (1 - 0.5 * ease(p)).toFixed(3) : 1) + ')');
+      sl.g.setAttribute('opacity', op.toFixed(2));
+    });
+    cores.forEach(function (co) {
+      co.g.classList.toggle('busy', phase === 'compute');
+      co.g.classList.toggle('done', phase === 'update');
+      co.bar.setAttribute('width', phase === 'compute' ? (60 * p).toFixed(1) : (phase === 'allreduce' || phase === 'update' ? 60 : 0));
+    });
+    ring.setAttribute('stroke', phase === 'allreduce' ? C['ink-2'] : C['line-2']);
+    packets.forEach(function (pk, k) {
+      if (phase !== 'allreduce') { pk.setAttribute('opacity', 0); return; }
+      // travel the gap between neighbouring cores (outside the boxes)
+      var hop = (p * 2) % 1, a = cores[k].a + (0.3 + 0.4 * hop) * TAU / 8;
+      pk.setAttribute('cx', (RX + RR * Math.cos(a)).toFixed(1)); pk.setAttribute('cy', (RY + RR * Math.sin(a)).toFixed(1));
+      pk.setAttribute('opacity', (0.95 * Math.sin(Math.PI * hop)).toFixed(2));
+    });
+    if (phase === 'update' && p > 0.3 && version !== cyc + 2) { version = cyc + 2; ver.textContent = 'version ' + version; }
+  }
+  var ctrl = HP.animate(viz, frame, {
+    controls: document.getElementById('tpu-controls'),
+    onStatic: function () { phase = 'split'; stepEls.forEach(function (li) { li.classList.add('on'); }); slices.forEach(function (sl) { sl.g.setAttribute('transform', 'translate(' + sl.x0 + ',' + sl.y0 + ')'); }); }
+  });
+  HP.hooks.tpu = { phase: function () { return phase; }, running: function () { return ctrl.running(); } };
+
+  /* ---------- systolic array ---------- */
+  var fig = document.createElement('figure');
+  fig.innerHTML = '<canvas id="systolic-canvas" role="img" aria-label="An 8 by 8 grid of multiply-add cells lighting up in a diagonal wave"></canvas>' +
+    '<figcaption>A systolic array: numbers enter from the left and top, every cell multiplies and adds, and results ripple through in a diagonal wave. Shown 8 × 8 here; each TPU core’s matrix unit is 128 × 128 = 16,384 multiply-adds every clock cycle.</figcaption>';
+  side.appendChild(fig);
+  var sc = document.getElementById('systolic-canvas'), SS = null;
+  HP.setupCanvas(sc, function (st) { SS = st; drawSys(2.5); });
+  function drawSys(w) {
+    if (!SS) return;
+    var c = SS.ctx, W = SS.w, H = SS.h, n = 8, pad = 26, cell = (Math.min(W, H) - pad - 8) / n;
+    c.clearRect(0, 0, W, H);
+    c.font = '11px "Atkinson Hyperlegible", system-ui, sans-serif'; c.fillStyle = C['ink-3']; c.textBaseline = 'middle';
+    for (var i = 0; i < n; i++) {
+      // input arrows on the left, one per row
+      var y = pad + i * cell + cell / 2;
+      c.fillStyle = C['ink-3']; c.beginPath(); c.moveTo(6, y - 4); c.lineTo(14, y); c.lineTo(6, y + 4); c.fill();
+      var x = pad + i * cell + cell / 2;
+      c.beginPath(); c.moveTo(x - 4, 6); c.lineTo(x, 14); c.lineTo(x + 4, 6); c.fill();
+      for (var j = 0; j < n; j++) {
+        var d = w - (i + j), glow = d >= 0 && d < 1.6 ? Math.sin(Math.PI * d / 1.6) : 0;
+        var x0 = pad + j * cell + 2, y0 = pad + i * cell + 2, s = cell - 4;
+        c.fillStyle = 'rgba(169, 189, 227,' + (0.08 + 0.65 * glow).toFixed(3) + ')';
+        c.beginPath();
+        if (c.roundRect) c.roundRect(x0, y0, s, s, 4); else c.rect(x0, y0, s, s);
+        c.fill();
+      }
+    }
+  }
+  HP.animate(fig, function (t) { drawSys(((t / 1000) * 5) % 16); }, { onStatic: function () { drawSys(5.5); } });
+
+  /* ---------- fallback flow ---------- */
+  var ffig = document.createElement('figure');
+  side.appendChild(ffig);
+  var fs = el('svg', { viewBox: '0 0 340 230', class: 'tpu-svg', role: 'img', 'aria-label': 'setup_tpu tries a TPU first (TPUStrategy), then GPUs (MirroredStrategy), then falls back to one CPU (OneDeviceStrategy)' }, ffig);
+  function box(x, y, w, h, txt, mono) {
+    el('rect', { x: x, y: y, width: w, height: h, rx: 8, fill: C['panel-2'], stroke: C['line-2'] }, fs);
+    el('text', { x: x + w / 2, y: y + h / 2 + 4.5, class: mono ? 'mono' : 'lbl-b', 'text-anchor': 'middle' }, fs, txt);
+  }
+  function arrowLine(x1, y1, x2, y2, label, lx, ly) {
+    el('path', { d: 'M' + x1 + ',' + y1 + ' L' + x2 + ',' + y2, stroke: C['ink-3'], 'stroke-width': 1.4, 'marker-end': 'url(#tpu-arrow)' }, fs);
+    if (label) el('text', { x: lx, y: ly, class: 'lbl' }, fs, label);
+  }
+  var defs = el('defs', {}, fs), mk = el('marker', { id: 'tpu-arrow', viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 7, markerHeight: 7, orient: 'auto' }, defs);
+  el('path', { d: 'M0,0 L8,4 L0,8 z', fill: C['ink-3'] }, mk);
+  box(10, 8, 120, 32, 'setup_tpu()', true);
+  box(10, 66, 120, 32, 'TPU found?', false);
+  box(10, 124, 120, 32, 'GPU found?', false);
+  box(182, 66, 148, 32, 'TPUStrategy', true);
+  box(182, 124, 148, 32, 'MirroredStrategy', true);
+  box(10, 186, 200, 32, 'OneDeviceStrategy', true);
+  arrowLine(70, 40, 70, 64);
+  arrowLine(130, 82, 180, 82, 'yes', 142, 76);
+  arrowLine(70, 98, 70, 122, 'no', 78, 114);
+  arrowLine(130, 140, 180, 140, 'yes', 142, 134);
+  arrowLine(70, 156, 70, 184, 'no', 78, 174);
+  ffig.insertAdjacentHTML('beforeend', '<figcaption>No TPU? The same code falls back to GPUs, or to a single CPU (<code>"/cpu:0"</code>).</figcaption>');
 })();
 </script>
 </body>
