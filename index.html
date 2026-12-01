@@ -294,6 +294,32 @@ code {
 .badge-expected { color: var(--ink); border: 1px solid var(--ink-3); background: rgba(233, 238, 247, 0.05); }
 .badge-expected::before { content: ""; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--ink-2); }
 
+/* decay chains */
+.chains { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 720px) { .chains { grid-template-columns: minmax(0, 1fr); } }
+.chain { background: rgba(7, 10, 18, 0.35); border: 1px solid var(--line); border-radius: 12px; padding: 14px 10px 8px; }
+.chain-title { display: flex; align-items: baseline; gap: 8px; font-weight: 700; margin: 0 6px 4px; font-size: 16px; }
+.chain-title .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; align-self: center; }
+.chain-title small { font-weight: 400; color: var(--ink-3); font-size: 14px; }
+.chain svg { width: 100%; height: auto; }
+.chain .node circle { fill: var(--panel-2); stroke: var(--ink-3); stroke-width: 1.4; }
+.chain .node.vertex circle { fill: var(--ink-3); stroke: none; }
+.chain .sym { font-family: var(--serif); font-style: italic; font-size: 19px; fill: var(--ink); text-anchor: middle; dominant-baseline: central; }
+.chain .lab { font-family: var(--sans); font-size: 13.5px; fill: var(--ink-2); }
+.chain .lab .m { fill: var(--ink-3); }
+.chain .edge { stroke: var(--line-2); stroke-width: 1.6; fill: none; }
+.chain .chip rect { fill: var(--panel-2); stroke-width: 1.8; transition: fill 0.3s ease; }
+.chain .chip.lit rect { fill: #1b2742; }
+.chain .word { font-family: var(--sans); font-size: 13px; fill: var(--ink-2); text-anchor: middle; }
+.chain .bracket { stroke: var(--ink-3); stroke-width: 1.2; fill: none; }
+.chain .bracket-label { font-family: var(--sans); font-size: 13.5px; font-weight: 700; fill: var(--ink); text-anchor: middle; }
+.chain .flow { pointer-events: none; }
+@media (max-width: 720px) {
+  .chain .lab { font-size: 16px; }
+  .chain .word { font-size: 15px; }
+  .chain .bracket-label { font-size: 16px; }
+}
+
 /* legends (identity never colour-alone) */
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; color: var(--ink-2); margin: 10px 0 0; padding: 0; list-style: none; }
 .legend li { display: inline-flex; align-items: center; gap: 7px; }
@@ -1334,6 +1360,150 @@ window.HiggsPage = (function () {
     score: function () { return st.score; },
     running: function () { return ctrl.running(); }
   };
+})();
+</script>
+<script id="js-chains">
+/* ============================================================
+   Chapter "challenge": two decay chains, one final state
+   ============================================================ */
+(function () {
+  'use strict';
+  var HP = window.HiggsPage, NS = 'http://www.w3.org/2000/svg';
+  var viz = document.getElementById('chains-viz');
+  if (!viz) return;
+  function el(tag, attrs, parent, text) {
+    var e = document.createElementNS(NS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  var FY = 404; // final-state row
+  var FINAL = [
+    { obj: 'lepton', s: 'ℓ', word: 'lepton', x: 40, col: '--lep' },
+    { obj: 'neutrino', s: 'ν', word: 'neutrino', x: 100, col: '--nu', dashed: true },
+    { obj: 'jet', s: 'j', word: 'jet', x: 160, col: '--jet' },
+    { obj: 'jet', s: 'j', word: 'jet', x: 220, col: '--jet' },
+    { obj: 'bjet', s: 'b', word: 'b-jet', x: 280, col: '--bjet', p: 'b' },
+    { obj: 'bjet', s: 'b̄', word: 'b-jet', x: 340, col: '--bjet', p: 'bbar' }
+  ];
+  var CHAINS = [
+    { id: 'sig', title: 'Higgs-like signal', sub: 'rare in real data', col: '--sig',
+      desc: 'Signal chain: two gluons make a heavy Higgs (425 GeV). It decays to a W boson and a charged Higgs (325 GeV), which decays to a second W boson and the 125 GeV Higgs, which decays to two b quarks. Final state: lepton, neutrino, two jets and two b-jets.',
+      nodes: {
+        g1: { x: 130, y: 34, s: 'g', p: 'g' }, g2: { x: 230, y: 34, s: 'g', p: 'g' },
+        H0: { x: 180, y: 106, s: 'H⁰', p: 'H0', lab: ['heavy Higgs', '425 GeV'], side: 'r' },
+        W1: { x: 70, y: 196, s: 'W', p: 'W', lab: ['W boson', '80 GeV'], side: 'l' },
+        Hpm: { x: 270, y: 196, s: 'H±', p: 'Hpm', lab: ['charged Higgs', '325 GeV'], side: 'r' },
+        W2: { x: 190, y: 290, s: 'W', p: 'W', lab: ['W boson', '80 GeV'], side: 'l' },
+        h0: { x: 310, y: 290, s: 'h⁰', p: 'h0', lab: ['Higgs', '125 GeV'], side: 'r' }
+      },
+      edges: [['g1', 'H0', 0], ['g2', 'H0', 0], ['H0', 'W1', 1], ['H0', 'Hpm', 1], ['Hpm', 'W2', 2], ['Hpm', 'h0', 2],
+        ['W1', 0, 3], ['W1', 1, 3], ['W2', 2, 3], ['W2', 3, 3], ['h0', 4, 3], ['h0', 5, 3]] },
+    { id: 'bkg', title: 'Top-quark background', sub: 'common', col: '--bkg',
+      desc: 'Background chain: two gluons make a top quark and an anti-top quark (173 GeV each). Each decays to a W boson and a b quark; one W gives a lepton and a neutrino, the other two jets. Final state: lepton, neutrino, two jets and two b-jets.',
+      nodes: {
+        g1: { x: 130, y: 34, s: 'g', p: 'g' }, g2: { x: 230, y: 34, s: 'g', p: 'g' },
+        v: { x: 180, y: 106, vertex: true },
+        t: { x: 110, y: 196, s: 't', p: 't', lab: ['top quark', '173 GeV'], side: 'l' },
+        tb: { x: 270, y: 196, s: 't̄', p: 'tbar', lab: ['anti-top', '173 GeV'], side: 'r' },
+        W1: { x: 70, y: 290, s: 'W', p: 'W', lab: ['W boson', '80 GeV'], side: 'l' },
+        W2: { x: 190, y: 290, s: 'W', p: 'W', lab: ['W boson', '80 GeV'], side: 'r' }
+      },
+      edges: [['g1', 'v', 0], ['g2', 'v', 0], ['v', 't', 1], ['v', 'tb', 1], ['t', 'W1', 2], ['tb', 'W2', 2], ['t', 4, 2, 'curve'], ['tb', 5, 2],
+        ['W1', 0, 3], ['W1', 1, 3], ['W2', 2, 3], ['W2', 3, 3]] }
+  ];
+
+  var head = document.createElement('div');
+  head.className = 'viz-head';
+  head.innerHTML = '<h3>Two recipes, one result</h3><div class="viz-controls" id="chains-controls"></div>';
+  var grid = document.createElement('div');
+  grid.className = 'chains';
+  var flows = [], chips = [];
+
+  CHAINS.forEach(function (ch) {
+    var box = document.createElement('div');
+    box.className = 'chain';
+    box.innerHTML = '<p class="chain-title"><span class="dot" style="background:var(' + ch.col + ')"></span>' + ch.title + ' <small>' + ch.sub + '</small></p>';
+    var svg = el('svg', { viewBox: '-30 0 440 486', role: 'img', 'aria-label': ch.desc });
+    el('desc', {}, svg, ch.desc);
+    var defs = el('defs', {}, svg);
+    var mk = el('marker', { id: 'arrow-' + ch.id, viewBox: '0 0 8 8', refX: '7', refY: '4', markerWidth: '7', markerHeight: '7', orient: 'auto-start-reverse' }, defs);
+    el('path', { d: 'M0,0 L8,4 L0,8 z', fill: 'var(--line-2)' }, mk);
+    var gE = el('g', {}, svg), gN = el('g', {}, svg), gF = el('g', { 'data-final': ch.id }, svg), gD = el('g', { class: 'flow' }, svg);
+
+    function at(ref) {
+      if (typeof ref === 'number') return { x: FINAL[ref].x, y: FY, chip: true };
+      return ch.nodes[ref];
+    }
+    ch.edges.forEach(function (e) {
+      var a = at(e[0]), b = at(e[1]);
+      var ra = a.vertex ? 4 : 17, rb = b.chip ? 0 : (b.vertex ? 6 : 19);
+      var dx = b.x - a.x, dy = (b.chip ? FY - 17 : b.y) - a.y, len = Math.hypot(dx, dy);
+      var x1 = a.x + dx / len * ra, y1 = a.y + dy / len * ra;
+      var x2 = b.chip ? b.x : b.x - dx / len * rb, y2 = b.chip ? FY - 19 : b.y - dy / len * rb;
+      var d = e[3] === 'curve'
+        ? 'M' + x1 + ',' + y1 + ' C' + (x1 + 30) + ',' + (y1 + 150) + ' ' + (x2 - 10) + ',' + (y2 - 110) + ' ' + x2 + ',' + y2
+        : 'M' + x1 + ',' + y1 + ' L' + x2 + ',' + y2;
+      var path = el('path', { d: d, class: 'edge', 'marker-end': 'url(#arrow-' + ch.id + ')' }, gE);
+      var dot = el('circle', { r: '3.4', fill: b.chip ? 'var(' + FINAL[e[1]].col + ')' : 'var(--ink)', opacity: '0' }, gD);
+      flows.push({ path: path, dot: dot, depth: e[2], len: 0 });
+    });
+    Object.keys(ch.nodes).forEach(function (k) {
+      var n = ch.nodes[k], g = el('g', { class: 'node' + (n.vertex ? ' vertex' : '') }, gN);
+      if (n.p) g.setAttribute('data-p', n.p);
+      el('circle', { cx: n.x, cy: n.y, r: n.vertex ? 5 : 17 }, g);
+      if (n.s && n.s.indexOf('±') > 0) {
+        var st = el('text', { x: n.x - 3, y: n.y, class: 'sym' }, g, n.s.replace('±', ''));
+        el('tspan', { dy: '-7', 'font-size': '13' }, st, '±');
+      } else if (n.s) el('text', { x: n.x, y: n.y, class: 'sym' }, g, n.s);
+      if (n.lab) {
+        var right = n.side === 'r', tx = right ? n.x + 25 : n.x - 25;
+        var t = el('text', { x: tx, y: n.y - 3, class: 'lab', 'text-anchor': right ? 'start' : 'end' }, g, n.lab[0]);
+        if (n.lab[1]) el('tspan', { x: tx, dy: '16', class: 'm' }, t, n.lab[1]);
+      }
+    });
+    FINAL.forEach(function (f) {
+      var g = el('g', { class: 'chip', 'data-obj': f.obj, style: 'color:var(' + f.col + ')' }, gF);
+      if (f.p) g.setAttribute('data-p', f.p);
+      el('rect', { x: f.x - 23, y: FY - 16, width: 46, height: 32, rx: 9, stroke: 'currentColor', 'stroke-dasharray': f.dashed ? '4 3' : 'none' }, g);
+      el('text', { x: f.x, y: FY, class: 'sym' }, g, f.s);
+      el('text', { x: f.x, y: FY + 34, class: 'word' }, g, f.word);
+      chips.push(g);
+    });
+    el('path', { d: 'M18,454 v8 h344 v-8', class: 'bracket' }, svg);
+    el('text', { x: 190, y: 480, class: 'bracket-label' }, svg, 'what reaches the detector');
+    box.appendChild(svg);
+    grid.appendChild(box);
+  });
+
+  var fallback = viz.querySelector('.viz-fallback');
+  if (fallback) fallback.remove();
+  var cap = document.createElement('p');
+  cap.className = 'viz-caption';
+  cap.textContent = 'Both chains end with the same six objects: a lepton, an invisible neutrino, two jets and two b‑jets. The masses in the middle of each chain are what really differ, and the network has to infer them from the debris.';
+  viz.appendChild(head);
+  viz.appendChild(grid);
+  viz.appendChild(cap);
+  flows.forEach(function (f) { f.len = f.path.getTotalLength(); });
+
+  var CYCLE = 4.4, STEP = 0.55;
+  function frame(t) {
+    var c = (t / 1000) % CYCLE;
+    flows.forEach(function (f) {
+      var u = (c - f.depth * STEP) / STEP;
+      if (u < 0 || u > 1) { f.dot.setAttribute('opacity', '0'); return; }
+      var p = f.path.getPointAtLength(f.len * u);
+      f.dot.setAttribute('cx', p.x.toFixed(1)); f.dot.setAttribute('cy', p.y.toFixed(1));
+      f.dot.setAttribute('opacity', String(Math.min(1, 4 * Math.min(u, 1 - u) + 0.2)));
+    });
+    var lit = c > 4 * STEP && c < CYCLE - 0.3;
+    chips.forEach(function (g) { g.classList.toggle('lit', lit); });
+  }
+  HP.animate(viz, frame, {
+    controls: document.getElementById('chains-controls'),
+    onStatic: function () { flows.forEach(function (f) { f.dot.setAttribute('opacity', '0'); }); chips.forEach(function (g) { g.classList.add('lit'); }); }
+  });
 })();
 </script>
 </body>
