@@ -888,10 +888,10 @@ window.HiggsPage = (function () {
   function setupCanvas(canvas, onResize) {
     var state = { canvas: canvas, ctx: canvas.getContext('2d'), w: 0, h: 0, dpr: 1, resize: resize };
     function resize() {
-      var r = canvas.getBoundingClientRect();
+      // Size to the content box (clientWidth excludes borders), not the border box.
       var dpr = Math.min(window.devicePixelRatio || 1, 2);
-      var w = Math.max(1, Math.round(r.width)), h = Math.max(1, Math.round(r.height));
-      var bw = Math.round(r.width * dpr), bh = Math.round(r.height * dpr);
+      var w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight);
+      var bw = Math.round(w * dpr), bh = Math.round(h * dpr);
       if (canvas.width !== bw || canvas.height !== bh) { canvas.width = bw; canvas.height = bh; }
       state.w = w; state.h = h; state.dpr = dpr;
       state.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
