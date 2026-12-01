@@ -545,7 +545,15 @@ code {
 .run-steps h3 { margin: 4px 0 10px; }
 .run-steps p { font-size: 15.5px; color: var(--ink-2); margin: 0 0 10px; }
 .run-note { font-size: 14.5px !important; color: var(--ink-3) !important; margin-top: 8px !important; }
-pre.code { padding-right: 80px; }
+.hscroll-hint { display: none; font-size: 13px; color: var(--ink-3); margin: 6px 0 0; }
+@media (max-width: 640px) {
+  .hscroll { overflow-x: auto; overscroll-behavior-x: contain; }
+  .hscroll > svg { min-width: 620px; touch-action: auto; }
+  .hscroll-hint { display: block; }
+  .ams-hist .lbl { font-size: 20px; }
+  .ams-hist .lbl-b { font-size: 21px; }
+  .ams-hist .own-scale, .ams-hist .tick-mid { display: none; }
+}
 button.copy {
   position: absolute; top: 8px; right: 8px; font: 700 12.5px/1 var(--sans); color: var(--ink-2);
   background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 999px; padding: 6px 11px; cursor: pointer;
@@ -606,7 +614,7 @@ html[data-depth="technical"] .simple-only { display: none !important; }
 
 /* code blocks */
 pre.code {
-  position: relative; margin: 0; padding: 14px 16px; overflow-x: auto;
+  position: relative; margin: 0; padding: 40px 16px 14px; overflow-x: auto;
   background: #080d19; border: 1px solid var(--line); border-radius: 10px;
   font-size: 13.5px; line-height: 1.6; color: #cfdaf0; tab-size: 4;
 }
@@ -1061,7 +1069,7 @@ results = evaluate_model(model, test)   <span class="c"># accuracy, precision, r
           <li><strong>Keras 3.</strong> On TensorFlow 2.16 or newer, <code>create_model('resnet')</code> and <code>create_model('densenet')</code> raise a <code>ValueError</code> (<code>tf.expand_dims</code> on a symbolic tensor), and <code>Trainer.train()</code> fails on <code>model.optimizer</code>. <code>tf-keras</code> with <code>TF_USE_LEGACY_KERAS=1</code> fixes both.</li>
           <li><strong>AMS during training.</strong> <code>AMSMetric</code> calls <code>.numpy()</code> inside <code>update_state</code>, which fails inside <code>model.fit</code>’s compiled step, so the example scores AMS afterwards with <code>evaluate_model()</code>.</li>
           <li><strong>Dependencies.</strong> <code>requirements.txt</code> lists <code>tensorflow-addons</code>, which has no builds for Python 3.12 or newer and isn’t imported anywhere.</li>
-          <li><strong>Tests.</strong> <code>mkdir -p tests && cp test_model.py tests/ && pytest tests/</code>: 12 of 14 pass today. The two failures come from the <code>AMSMetric</code> issue above and from <code>calculate_ams</code> returning 0 when no background is selected.</li>
+          <li><strong>Tests.</strong> <code>mkdir -p tests && cp test_model.py tests/ && pytest tests/</code>: with <code>TF_USE_LEGACY_KERAS=1</code>, 12 of 14 pass today (8 on plain Keras 3). The two remaining failures come from the <code>AMSMetric</code> issue above and from <code>calculate_ams</code> returning 0 when no background is selected.</li>
           <li>Verified on 2026-12-01 with Python 3.13, TensorFlow 2.22 and tf-keras 2.21 on a CPU, using a small synthetic <code>HIGGS.csv</code>. <code>train.py</code> has no command-line entry point, so everything runs from Python.</li>
         </ul>
       </div>
@@ -2430,12 +2438,14 @@ window.HiggsPage = (function () {
     p.setAttribute('role', 'tabpanel'); p.setAttribute('aria-labelledby', 'tab-' + m.id); p.tabIndex = 0;
     if (idx) p.hidden = true;
     var figure = document.createElement('div');
+    figure.className = 'hscroll';
     var side = document.createElement('div');
     side.innerHTML = '<p class="stat"><b>' + PARAMS[m.id].toLocaleString('en-US') + '</b><span>learned parameters (adjustable numbers)</span></p>' +
       '<p style="font-size:15.5px;color:var(--ink-2)">' + m.plain + '</p>' +
       '<ol class="recipe tech-only">' + m.recipe.map(function (r) { return '<li>' + r + '</li>'; }).join('') + '</ol>' +
       '<p class="tech-only" style="font-size:14px;color:var(--ink-3);margin-top:8px">' + m.extra + '</p>';
-    p.appendChild(figure); p.appendChild(side);
+    var hint = document.createElement('p'); hint.className = 'hscroll-hint'; hint.textContent = 'Swipe sideways to see the whole diagram.';
+    p.appendChild(figure); p.appendChild(hint); p.appendChild(side);
     viz.appendChild(p);
     panels[m.id] = { panel: p, fig: figure };
   });
@@ -2635,7 +2645,7 @@ window.HiggsPage = (function () {
   if (fb) fb.remove();
   var head = document.createElement('div');
   head.className = 'viz-head';
-  head.innerHTML = '<h3>One training step on 8 cores</h3><span class="badge-expected">Expected: 2–3× faster training than one GPU</span><div class="viz-controls" id="tpu-controls"></div>';
+  head.innerHTML = '<h3>One training step on 8 cores</h3><span class="badge-illus">Illustration</span><span class="badge-expected">Expected: 2–3× faster training than one GPU</span><div class="viz-controls" id="tpu-controls"></div>';
   var layout = document.createElement('div');
   layout.className = 'tpu-layout';
   var main = document.createElement('div'), side = document.createElement('div');
@@ -2844,7 +2854,9 @@ window.HiggsPage = (function () {
   viz.appendChild(legend);
 
   var W = 760, H = 392, X0 = 64, X1 = 728, L0 = 34, L1 = 250, R0 = 292, R1 = 352;
-  var svg = el('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'train-svg', role: 'img', 'aria-label': 'Loss curves for an illustrative training run of ' + N + ' epochs, with the learning rate below' }, viz);
+  var scroller = document.createElement('div'); scroller.className = 'hscroll'; viz.appendChild(scroller);
+  var svg = el('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'train-svg', role: 'img', 'aria-label': 'Loss curves for an illustrative training run of ' + N + ' epochs, with the learning rate below' }, scroller);
+  viz.insertAdjacentHTML('beforeend', '<p class="hscroll-hint">Swipe the chart sideways, or use the slider, to see every epoch.</p>');
   var lo = Infinity, hi = -Infinity;
   rows.forEach(function (r) { lo = Math.min(lo, r.train, r.val); hi = Math.max(hi, r.train, r.val); });
   lo = Math.floor(lo * 100) / 100 - 0.005; hi = Math.ceil(hi * 100) / 100;
@@ -3055,8 +3067,8 @@ window.HiggsPage = (function () {
     p.bars = [];
     for (var b = 0; b < BINS; b++) p.bars.push(el('rect', { x: HX0 + b * (HX1 - HX0) / BINS + 1, width: (HX1 - HX0) / BINS - 2, rx: 1.5, fill: p.col }, hsvg));
   });
-  [0, 0.25, 0.5, 0.75, 1].forEach(function (t) { el('text', { x: HX0 + t * (HX1 - HX0), y: HH - 8, class: 'lbl', 'text-anchor': t === 0 ? 'start' : t === 1 ? 'end' : 'middle' }, hsvg, t === 0 ? '0 (background-like)' : t === 1 ? 'score 1 (Higgs-like)' : String(t)); });
-  el('text', { x: HX1, y: panels[0].y0 - 8, class: 'lbl', 'text-anchor': 'end' }, hsvg, 'each panel has its own scale');
+  [0, 0.25, 0.5, 0.75, 1].forEach(function (t) { el('text', { x: HX0 + t * (HX1 - HX0), y: HH - 8, class: 'lbl' + (t > 0 && t < 1 ? ' tick-mid' : ''), 'text-anchor': t === 0 ? 'start' : t === 1 ? 'end' : 'middle' }, hsvg, t === 0 ? '0 (background-like)' : t === 1 ? 'score 1 (Higgs-like)' : String(t)); });
+  el('text', { x: HX1, y: panels[0].y0 - 8, class: 'lbl own-scale', 'text-anchor': 'end' }, hsvg, 'each panel has its own scale');
   var keptBand = el('rect', { y: 14, height: 262, fill: 'rgba(233, 238, 247, 0.04)' }, hsvg);
   hsvg.insertBefore(keptBand, hsvg.firstChild);
   var cut = el('line', { y1: 14, y2: 276, stroke: C.ink, 'stroke-width': 2 }, hsvg);
@@ -3251,9 +3263,11 @@ window.HiggsPage = (function () {
     var layout = document.createElement('div');
     layout.className = 'code-layout';
     var left = document.createElement('div'), detail = document.createElement('div');
+    left.className = 'hscroll';
     detail.className = 'code-detail'; detail.id = 'code-detail'; detail.setAttribute('aria-live', 'polite');
     detail.innerHTML = '<h4>Select a file</h4><p>Each box is a file in the repo; its bar shows how many lines it has. Arrows point from a file to the files it imports.</p>';
-    layout.appendChild(left); layout.appendChild(detail);
+    var chint = document.createElement('p'); chint.className = 'hscroll-hint'; chint.textContent = 'Swipe sideways to see every file.';
+    layout.appendChild(left); layout.appendChild(chint); layout.appendChild(detail);
     viz.appendChild(head); viz.appendChild(layout);
     var svg = el('svg', { viewBox: '0 0 760 372', class: 'code-svg', role: 'group', 'aria-label': 'Module map of the repository' }, left);
     var defs = el('defs', {}, svg), mk = el('marker', { id: 'code-arrow', viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 7, markerHeight: 7, orient: 'auto' }, defs);
