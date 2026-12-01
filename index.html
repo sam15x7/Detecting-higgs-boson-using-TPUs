@@ -361,6 +361,42 @@ code {
 .mass-hist .guide { stroke: var(--ink-2); stroke-width: 1; stroke-dasharray: 2 3; }
 .mass-hist .readout-txt { font: 700 11.5px var(--sans); fill: var(--ink); }
 
+/* pipeline */
+.pipe-stages { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; list-style: none; margin: 0; padding: 0; }
+@media (max-width: 900px) { .pipe-stages { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .pipe-stages { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.pipe-stage {
+  font: inherit; text-align: left; color: var(--ink); background: var(--bg-2); cursor: pointer;
+  border: 1px solid var(--line-2); border-radius: 10px; padding: 10px 12px; width: 100%; height: 100%;
+  display: grid; gap: 3px; align-content: start;
+}
+.pipe-stage .n { font-size: 12.5px; color: var(--ink-3); font-weight: 700; }
+.pipe-stage .t { font-weight: 700; font-size: 15.5px; line-height: 1.25; }
+.pipe-stage .d { font-size: 13.5px; color: var(--ink-2); line-height: 1.35; }
+.pipe-stage:hover { border-color: var(--ink-3); }
+.pipe-stage[aria-expanded="true"] { border-color: var(--ink); background: #15213b; }
+.pipe-flow { display: block; width: 100%; height: 118px; margin-top: 6px; }
+@media (max-width: 900px) { .pipe-flow, #pipe-controls { display: none; } }
+.split-track { display: flex; gap: 2px; height: 12px; margin-top: 16px; border-radius: 6px; overflow: hidden; }
+.split-track span { display: block; height: 100%; }
+.split-legend { display: grid; grid-template-columns: 8fr 1fr 1fr; gap: 12px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 13.5px; color: var(--ink-2); }
+.split-legend li { min-width: 0; }
+.split-legend b { display: block; color: var(--ink); font-size: 15px; font-variant-numeric: tabular-nums; }
+@media (max-width: 720px) { .split-legend { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.pipe-detail { margin-top: 16px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: rgba(7, 10, 18, 0.35); }
+.pipe-detail h4 { margin: 0 0 6px; font-size: 16px; }
+.pipe-detail p { margin: 0 0 8px; font-size: 15.5px; color: var(--ink-2); max-width: 62rem; }
+.pipe-detail .mini { margin-top: 10px; }
+.mini-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; max-width: 640px; }
+.mini-pair figure { margin: 0; }
+.mini-pair figcaption, .mini-note { font-size: 13px; color: var(--ink-3); }
+.mini-pair svg { width: 100%; height: auto; }
+.row-preview { display: flex; flex-wrap: wrap; gap: 3px; max-width: 640px; }
+.row-preview span { width: 18px; height: 22px; border-radius: 3px; background: var(--panel-2); border: 1px solid var(--line-2); }
+.row-preview span.lbl { width: 34px; background: var(--ink-3); border-color: var(--ink-2); }
+.row-preview span.hi { border-style: dashed; }
+.batch-grid { width: 100%; max-width: 300px; height: auto; }
+
 /* legends (identity never colour-alone) */
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; color: var(--ink-2); margin: 10px 0 0; padding: 0; list-style: none; }
 .legend li { display: inline-flex; align-items: center; gap: 7px; }
@@ -604,7 +640,7 @@ pre.code .n { color: #f0b860; }
       <p class="lead">Before any learning happens, the data goes down a short assembly line. It’s read in manageable chunks, then dealt into three piles: one to learn from, one for practice quizzes and one for the final exam.</p>
       <p>Every measurement is then rescaled so that none drowns out the others just because of its units (that’s <button type="button" class="term" data-term="normalize">normalization</button>). Finally the collisions are served to the TPU in <button type="button" class="term" data-term="batch">batches</button> of 1,024. Select a stage to see what it does.</p>
     </div>
-    <div class="viz" id="pipeline-viz" data-viz="pipeline">
+    <div class="viz" id="pipeline-viz" data-viz="pipeline" data-illustrative>
       <p class="viz-fallback">1. Read HIGGS.csv in chunks of 100,000 rows. 2. Split into 8,800,000 training, 1,100,000 validation and 1,100,000 test rows. 3. Normalize using the training data’s averages. 4. Shuffle and batch 1,024 at a time. 5. Feed the TPU.</p>
     </div>
     <details class="tech">
@@ -1894,6 +1930,194 @@ window.HiggsPage = (function () {
   mcap.className = 'viz-caption';
   mcap.textContent = 'Schematic shapes, not drawn from the dataset. Hover over a chart to see which recipe is more likely at each mass.';
   mviz.appendChild(mhead); mviz.appendChild(legend); mviz.appendChild(grid); mviz.appendChild(mcap);
+})();
+</script>
+<script id="js-pipeline">
+/* ============================================================
+   Chapter "pipeline": stage cards, packet flow, split bar, details
+   ============================================================ */
+(function () {
+  'use strict';
+  var HP = window.HiggsPage, NS = 'http://www.w3.org/2000/svg';
+  var viz = document.getElementById('pipeline-viz');
+  if (!viz) return;
+  var STAGES = [
+    { id: 'csv', t: 'HIGGS.csv', d: '11,000,000 rows, each a label plus 28 numbers' },
+    { id: 'chunks', t: 'Read in chunks', d: '100,000 rows at a time' },
+    { id: 'split', t: 'Deal three piles', d: '80% study, 10% quiz, 10% exam' },
+    { id: 'normalize', t: 'Rescale', d: 'average 0, spread 1, from the study pile only' },
+    { id: 'tfdata', t: 'Shuffle and batch', d: '1,024 collisions per batch' },
+    { id: 'tpu', t: 'Feed the TPU', d: '8,593 batches per epoch' }
+  ];
+  var DETAIL = {
+    csv: { h: 'One row per collision',
+      p: 'The file holds 11 million simulated collisions. Each row starts with the answer (1 for Higgs-like, 0 for background) followed by the 28 measurements from the previous chapter.',
+      tech: '<code>HiggsDataset.load_csv("HIGGS.csv")</code> reads it with <code>header=None</code>. Column 0 becomes the labels, columns 1–28 the features, both <code>float32</code>.', mini: 'row' },
+    chunks: { h: 'Reading in chunks',
+      p: 'Eleven million rows take several gigabytes, so the file is read 100,000 rows at a time and the pieces are stitched together. For quick experiments you can stop early and use only a sample.',
+      tech: '<code>pd.read_csv(filepath, header=None, chunksize=100000)</code>: 110 chunks for the full file. <code>prepare_data(sample_size=N)</code> stops after N rows.' },
+    split: { h: 'Three piles, same mix',
+      p: 'The network learns from the study pile, checks itself on the quiz pile after every round, and sits the exam pile once at the very end. Each pile keeps the same mix of Higgs-like and background collisions.',
+      tech: 'Two <code>train_test_split(…, stratify=labels, random_state=42)</code> calls: <code>test_size=0.1</code>, then <code>0.1 / 0.9</code> of the remainder, giving 8,800,000 / 1,100,000 / 1,100,000 rows.' },
+    normalize: { h: 'Rescaling without changing the shape',
+      p: 'Momenta run into the hundreds of GeV while angles stay within a few units. Rescaling puts every measurement on the same footing. The shape of each distribution stays exactly the same; only the numbers on the axis change.',
+      tech: '<code>DataTransforms.fit(X_train)</code> stores each feature’s mean <span class="math">μ</span> and standard deviation <span class="math">σ</span>. <code>transform()</code> applies <span class="math">(x − μ) / (σ + 10<sup>−8</sup>)</span> to all three splits, so the quiz and exam piles never influence the scaling.', mini: 'norm' },
+    tfdata: { h: 'Shuffled batches of 1,024',
+      p: 'The study pile is shuffled and served in batches of 1,024 collisions. While the TPU works on one batch, the next one is already being prepared.',
+      tech: '<code>from_tensor_slices</code> → <code>shuffle(buffer_size=len(features))</code> → <code>batch(1024, drop_remainder=True)</code> → <code>prefetch(tf.data.AUTOTUNE)</code>.', mini: 'batch' },
+    tpu: { h: 'One epoch is 8,593 steps',
+      p: '8,593 full batches of 1,024 make 8,799,232 collisions. The last 768 don’t fill a batch and are skipped; because the pile is reshuffled every epoch, different ones are skipped each time.',
+      tech: '<code>drop_remainder=True</code> keeps every batch exactly 1,024 long, a fixed shape that XLA can compile once for the TPU. <code>Trainer.train()</code> counts the steps with <code>len(list(train_dataset))</code>.' }
+  };
+
+  var fb = viz.querySelector('.viz-fallback');
+  if (fb) fb.remove();
+  var head = document.createElement('div');
+  head.className = 'viz-head';
+  head.innerHTML = '<h3>The assembly line</h3><span class="badge-illus">Illustration</span><div class="viz-controls" id="pipe-controls"></div>';
+  var list = document.createElement('ol');
+  list.className = 'pipe-stages';
+  STAGES.forEach(function (s, i) {
+    var li = document.createElement('li');
+    li.innerHTML = '<button type="button" class="pipe-stage" data-stage="' + s.id + '" aria-expanded="false" aria-controls="pipe-detail">' +
+      '<span class="n">Step ' + (i + 1) + '</span><span class="t">' + s.t + '</span><span class="d">' + s.d + '</span></button>';
+    list.appendChild(li);
+  });
+  var canvas = document.createElement('canvas');
+  canvas.className = 'pipe-flow';
+  canvas.setAttribute('aria-hidden', 'true');
+  var split = document.createElement('div');
+  split.innerHTML =
+    '<div class="split-track" aria-hidden="true"><span style="flex:8;background:#c9d2e0"></span><span style="flex:1;background:#7d889e"></span><span style="flex:1;background:#4a5672"></span></div>' +
+    '<ul class="split-legend">' +
+      '<li><b>8,800,000</b>study pile (training)</li>' +
+      '<li><b>1,100,000</b>quiz (validation)</li>' +
+      '<li><b>1,100,000</b>exam (test)</li>' +
+    '</ul>';
+  var detail = document.createElement('div');
+  detail.className = 'pipe-detail';
+  detail.id = 'pipe-detail';
+  detail.setAttribute('aria-live', 'polite');
+  viz.appendChild(head); viz.appendChild(list); viz.appendChild(canvas); viz.appendChild(split); viz.appendChild(detail);
+
+  /* ---------- details + mini visuals ---------- */
+  function svgEl(tag, attrs, parent) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+  function histSVG(xs, ys, ticks, unit) {
+    var W = 260, H = 110, X0 = 8, X1 = 252, Y0 = 8, Y1 = 82, svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + H, 'aria-hidden': 'true' });
+    var max = Math.max.apply(null, ys), lo = xs[0], hi = xs[xs.length - 1], bw = (X1 - X0) / ys.length;
+    ys.forEach(function (y, i) {
+      var h = y / max * (Y1 - Y0);
+      svgEl('rect', { x: (X0 + i * bw + 1).toFixed(1), y: (Y1 - h).toFixed(1), width: (bw - 2).toFixed(1), height: h.toFixed(1), rx: 1.5, fill: '#a8b3c7', opacity: 0.75 }, svg);
+    });
+    svgEl('line', { x1: X0, x2: X1, y1: Y1, y2: Y1, stroke: 'var(--line-2)' }, svg);
+    ticks.forEach(function (t, k) {
+      var x = X0 + (t - lo) / (hi - lo) * (X1 - X0);
+      var tx = svgEl('text', { x: x, y: Y1 + 16, 'text-anchor': k === 0 ? 'start' : (k === ticks.length - 1 ? 'end' : 'middle'), fill: 'var(--ink-3)', 'font-size': 12, 'font-family': 'Atkinson Hyperlegible, system-ui, sans-serif' }, svg);
+      tx.textContent = (t < 0 ? '−' + Math.abs(t) : t) + (k === ticks.length - 1 && unit ? ' ' + unit : '');
+    });
+    return svg;
+  }
+  function miniNorm() {
+    // a skewed, momentum-like shape; the right panel is the same bins, rescaled
+    var bins = 24, raw = [], i, lo = 0, hi = 240, mean = 0, sd = 0, ws = 0, xs = [];
+    for (i = 0; i < bins; i++) { var x = lo + (i + 0.5) * (hi - lo) / bins; xs.push(x); var y = Math.pow(x, 1.6) * Math.exp(-x / 28); raw.push(y); ws += y; mean += x * y; }
+    mean /= ws; for (i = 0; i < bins; i++) sd += raw[i] * Math.pow(xs[i] - mean, 2); sd = Math.sqrt(sd / ws);
+    var box = document.createElement('div'); box.className = 'mini-pair';
+    var f1 = document.createElement('figure'), f2 = document.createElement('figure');
+    f1.appendChild(histSVG([lo, hi], raw, [0, 120, 240], 'GeV'));
+    f1.insertAdjacentHTML('beforeend', '<figcaption>Before: a momentum in GeV (average ≈ ' + Math.round(mean) + ', spread ≈ ' + Math.round(sd) + ')</figcaption>');
+    var zlo = (lo - mean) / sd, zhi = (hi - mean) / sd;
+    f2.appendChild(histSVG([zlo, zhi], raw, [Math.ceil(zlo), 0, Math.floor(zhi)], ''));
+    f2.insertAdjacentHTML('beforeend', '<figcaption>After: the same values rescaled to average 0, spread 1</figcaption>');
+    box.appendChild(f1); box.appendChild(f2);
+    return box;
+  }
+  function miniRow() {
+    var box = document.createElement('div');
+    var row = '<div class="row-preview" aria-hidden="true"><span class="lbl"></span>';
+    for (var i = 0; i < 28; i++) row += '<span' + (i >= 21 ? ' class="hi"' : '') + '></span>';
+    box.innerHTML = row + '</div><p class="mini-note">One row: the label, 21 raw measurements and 7 computed masses (dashed).</p>';
+    return box;
+  }
+  function miniBatch() {
+    var r = HP.rng(1024), svg = svgEl('svg', { viewBox: '0 0 320 320', class: 'batch-grid', role: 'img', 'aria-label': 'One batch drawn as a 32 by 32 grid of 1,024 collisions, a shuffled mix of signal and background' });
+    var sig = HP.css('--sig'), bkg = HP.css('--bkg');
+    for (var i = 0; i < 1024; i++) svgEl('rect', { x: (i % 32) * 10 + 1, y: Math.floor(i / 32) * 10 + 1, width: 8, height: 8, rx: 1.5, fill: r() < 0.53 ? sig : bkg, opacity: 0.85 }, svg);
+    var box = document.createElement('div');
+    box.appendChild(svg);
+    box.insertAdjacentHTML('beforeend', '<ul class="legend"><li><span class="swatch" style="background:var(--sig)"></span>signal</li><li><span class="swatch" style="background:var(--bkg)"></span>background</li></ul><p class="mini-note">One batch: 1,024 collisions in shuffled order.</p>');
+    return box;
+  }
+  var buttons = Array.prototype.slice.call(list.querySelectorAll('.pipe-stage'));
+  var current = null;
+  function open(id) {
+    current = id;
+    buttons.forEach(function (b) { b.setAttribute('aria-expanded', String(b.getAttribute('data-stage') === id)); });
+    var d = DETAIL[id];
+    detail.innerHTML = '<h4>' + d.h + '</h4><p>' + d.p + '</p><p class="tech-only">' + d.tech + '</p>';
+    if (d.mini) { var m = d.mini === 'norm' ? miniNorm() : d.mini === 'row' ? miniRow() : miniBatch(); m.classList.add('mini'); detail.appendChild(m); }
+  }
+  buttons.forEach(function (b) { b.addEventListener('click', function () { open(b.getAttribute('data-stage')); }); });
+  open('csv');
+
+  /* ---------- packet flow ---------- */
+  var S = null, xs = [0, 0, 0, 0, 0, 0];
+  var parts = [], spawnAcc = 0;
+  var rand = HP.rng(110);
+  var SIG = HP.css('--sig'), BKG = HP.css('--bkg'), INK3 = HP.css('--ink-3'), INK2 = HP.css('--ink-2');
+  function measure() {
+    var r = canvas.getBoundingClientRect();
+    buttons.forEach(function (b, i) { var br = b.getBoundingClientRect(); xs[i] = br.left - r.left + br.width / 2; });
+  }
+  HP.setupCanvas(canvas, function (s) { S = s; measure(); draw(); });
+  function laneY(l) { return S.h * [0.34, 0.66, 0.86][l]; }
+  function spawn() {
+    var r = rand();
+    parts.push({ x: xs[0], cls: rand() < 0.53 ? 1 : 0, raw: 2 + rand() * 7, lane: r < 0.8 ? 0 : (r < 0.9 ? 1 : 2), jit: (rand() - 0.5) * 10 });
+  }
+  function step(dt) {
+    var v = (xs[5] - xs[0]) / 7.5 / 1000; // cross the line in ~7.5 s
+    spawnAcc += dt;
+    while (spawnAcc > 70) { spawnAcc -= 70; spawn(); }
+    parts.forEach(function (p) { p.x += v * dt; });
+    parts = parts.filter(function (p) { return p.x < (p.lane === 0 ? xs[5] + 10 : xs[3] + 110); });
+  }
+  function draw() {
+    if (!S) return;
+    var c = S.ctx, w = S.w, h = S.h, mid = h * 0.34;
+    c.clearRect(0, 0, w, h);
+    // rails
+    c.strokeStyle = 'rgba(130, 150, 195, 0.25)'; c.lineWidth = 1;
+    c.beginPath(); c.moveTo(xs[0], mid); c.lineTo(xs[5], mid); c.stroke();
+    [1, 2].forEach(function (l) { c.beginPath(); c.moveTo(xs[2] + 40, laneY(l)); c.lineTo(xs[3] + 110, laneY(l)); c.stroke(); });
+    xs.forEach(function (x) { c.beginPath(); c.moveTo(x, mid - 8); c.lineTo(x, mid + 8); c.stroke(); });
+    c.font = '12px "Atkinson Hyperlegible", system-ui, sans-serif'; c.fillStyle = INK3; c.textBaseline = 'middle';
+    c.fillText('quiz', xs[3] + 116, laneY(1)); c.fillText('exam', xs[3] + 116, laneY(2));
+    parts.forEach(function (p) {
+      var y = mid + p.jit * 0.4;
+      if (p.lane && p.x > xs[2]) { var u = Math.min(1, (p.x - xs[2]) / 40); y = mid + (laneY(p.lane) - mid) * u + p.jit * 0.2 * (1 - u); }
+      var size = p.x < xs[3] ? p.raw : p.raw + (4 - p.raw) * Math.min(1, (p.x - xs[3]) / 24);
+      var alpha = 1;
+      if (p.lane && p.x > xs[3] + 70) alpha = Math.max(0, 1 - (p.x - xs[3] - 70) / 40);
+      if (!p.lane && p.x > xs[5] - 30) alpha = Math.max(0, (xs[5] + 10 - p.x) / 40);
+      c.globalAlpha = alpha * 0.9;
+      c.fillStyle = p.cls ? SIG : BKG;
+      c.fillRect(p.x - size / 2, y - size / 2, size, size);
+    });
+    c.globalAlpha = 1;
+    // batching: a counter box at the batch stage
+    c.fillStyle = INK2; c.textAlign = 'center';
+    c.fillText('sizes vary', (xs[1] + xs[2]) / 2, mid + 22);
+    c.fillText('same size after rescaling', (xs[3] + xs[4]) / 2, mid - 20);
+    c.textAlign = 'start';
+  }
+  // prefill so the strip is never empty
+  for (var i = 0; i < 110; i++) { spawnAcc = 0; spawn(); parts[parts.length - 1].x = xs[0] + (xs[5] - xs[0]) * (i / 110); }
+  var ctrl = HP.animate(viz, function (t, dt) { if (canvas.clientWidth < 2) return; if (!xs[5]) measure(); step(dt); draw(); }, {
+    controls: document.getElementById('pipe-controls'),
+    onStatic: function () { measure(); draw(); }
+  });
+  window.addEventListener('resize', function () { measure(); if (!ctrl.running()) draw(); });
 })();
 </script>
 </body>
