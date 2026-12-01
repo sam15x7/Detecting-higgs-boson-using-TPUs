@@ -489,6 +489,7 @@ code {
 /* results */
 .results { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 28px; }
 @media (min-width: 1000px) { .results { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); } }
+.results > * { min-width: 0; }
 .res-card { background: linear-gradient(180deg, rgba(17, 26, 46, 0.7), rgba(12, 19, 34, 0.9)); border: 1px solid var(--line); border-radius: var(--radius); padding: clamp(14px, 2.2vw, 24px); }
 .res-card h3 { margin-bottom: 6px; }
 .res-note { font-size: 14.5px; color: var(--ink-2); margin: 0 0 10px; }
@@ -536,7 +537,7 @@ code {
 
 /* run steps */
 .run-steps { list-style: none; counter-reset: run; margin: 28px 0 0; padding: 0; display: grid; gap: 22px; max-width: 56rem; }
-.run-steps > li { counter-increment: run; position: relative; padding-left: 48px; }
+.run-steps > li { counter-increment: run; position: relative; padding-left: 48px; min-width: 0; }
 .run-steps > li::before {
   content: counter(run); position: absolute; left: 0; top: 0; width: 32px; height: 32px; border-radius: 50%;
   border: 1.5px solid var(--ink-3); display: grid; place-items: center; font-weight: 700; font-size: 14px; color: var(--ink-2);
