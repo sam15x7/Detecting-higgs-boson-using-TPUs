@@ -397,6 +397,27 @@ code {
 .row-preview span.hi { border-style: dashed; }
 .batch-grid { width: 100%; max-width: 300px; height: auto; }
 
+/* models: architecture explorer */
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+.tab { font: 700 15px/1.2 var(--sans); color: var(--ink-2); background: var(--bg-2); border: 1px solid var(--line-2); border-radius: 999px; padding: 9px 16px; cursor: pointer; }
+.tab small { font-weight: 400; color: var(--ink-3); margin-left: 6px; font-size: 13.5px; }
+.tab:hover { color: var(--ink); }
+.tab[aria-selected="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.tab[aria-selected="true"] small { color: #3a4560; }
+.model-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (min-width: 1100px) { .model-panel { grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); } }
+.model-panel[hidden] { display: none; }
+.model-svg { width: 100%; height: auto; }
+.model-svg .lbl { font: 13px var(--sans); fill: var(--ink-2); }
+.model-svg .lbl-b { font: 700 13.5px var(--sans); fill: var(--ink); }
+.model-svg .shape { font: 12px var(--mono); fill: var(--code); }
+.stat { margin: 0 0 12px; }
+.stat b { display: block; font: 600 2rem/1.1 var(--serif); color: var(--ink); font-variant-numeric: tabular-nums; }
+.stat span { font-size: 14px; color: var(--ink-3); }
+.recipe { font-size: 15px; color: var(--ink-2); margin: 0; padding-left: 1.2em; }
+.recipe li { margin-bottom: 7px; }
+.recipe code { font-size: 0.84em; }
+
 /* legends (identity never colour-alone) */
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; color: var(--ink-2); margin: 10px 0 0; padding: 0; list-style: none; }
 .legend li { display: inline-flex; align-items: center; gap: 7px; }
@@ -2118,6 +2139,262 @@ window.HiggsPage = (function () {
     onStatic: function () { measure(); draw(); }
   });
   window.addEventListener('resize', function () { measure(); if (!ctrl.running()) draw(); });
+})();
+</script>
+<script id="js-models">
+/* ============================================================
+   Chapter "models": MLP / ResNet / DenseNet explorer
+   ============================================================ */
+(function () {
+  'use strict';
+  var HP = window.HiggsPage, NS = 'http://www.w3.org/2000/svg';
+  // Verified by building model.py with TensorFlow 2.22 (eager) and tf-keras 2.21 (create_model).
+  var PARAMS = { mlp: 182785, resnet: 106497, densenet: 131785 };
+  function densenetWidths(initial, growth, blocks, perBlock) {
+    initial = initial || 64; growth = growth || 32; blocks = blocks || 3; perBlock = perBlock || 4;
+    var w = initial, out = [w], b, l;
+    for (b = 0; b < blocks; b++) {
+      for (l = 0; l < perBlock; l++) { w += growth; out.push(w); }
+      w = Math.floor(w / 2); out.push(w); // transition: current_units // 2
+    }
+    return out;
+  }
+  HP.models = { PARAMS: PARAMS, densenetWidths: densenetWidths };
+
+  var viz = document.getElementById('models-viz');
+  if (!viz) return;
+  function el(tag, attrs, parent, text) {
+    var e = document.createElementNS(NS, tag);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  var C = {};
+  ['lep', 'nu', 'jet', 'bjet', 'ink', 'ink-2', 'ink-3', 'sig', 'bkg', 'line-2', 'panel-2'].forEach(function (k) { C[k] = HP.css('--' + k); });
+  var GROUP_COL = []; // colour per input feature, by group
+  for (var i = 0; i < 28; i++) GROUP_COL.push(i < 3 ? C.lep : i < 5 ? C.nu : i < 21 ? C.jet : null);
+
+  var MODELS = [
+    { id: 'mlp', name: 'Plain stack', tech: 'MLP',
+      plain: 'Every number in one layer feeds every number in the next. Four layers of learned arithmetic turn 28 measurements into one score.',
+      recipe: ['Input: the 28 measurements', '<code>Dense(512, relu)</code> → <code>BatchNormalization</code> → <code>Dropout(0.3)</code>', '<code>Dense(256, relu)</code> → BatchNorm → Dropout(0.3)', '<code>Dense(128, relu)</code> → BatchNorm → Dropout(0.3)', '<code>Dense(1, sigmoid)</code>: one score from 0 to 1'],
+      extra: '180,993 of them are trainable; the rest are BatchNorm running averages.' },
+    { id: 'resnet', name: 'With shortcuts', tech: 'ResNet',
+      plain: 'Each measurement first gets its own 128-number description from a shared layer. Three blocks refine those descriptions, and a shortcut around each block lets information skip ahead, which makes deeper networks easier to train.',
+      recipe: ['Reshape (28) → (28, 1): one “token” per measurement', '<code>Dense(128, relu)</code> applied to every token → BatchNorm → Dropout(0.2)', '3 × <code>ResidualBlock(128)</code>: Dense → BN → Dropout → Dense → BN, plus the block’s input, then ReLU', 'Flatten: 28 × 128 = 3,584 numbers', '<code>Dense(1, sigmoid)</code>'],
+      extra: 'The shared per-token layers never mix measurements; that only happens in the final Dense layer.' },
+    { id: 'densenet', name: 'Densely connected', tech: 'DenseNet',
+      plain: 'Each layer adds 32 new numbers and passes along everything it was given, so later layers can see all earlier ones. After every block, a transition layer squeezes the width in half to keep it manageable.',
+      recipe: ['Reshape (28) → (28, 1), then <code>Dense(64, relu)</code> per token', '3 × <code>DenseBlock</code>: 4 layers of <code>Dense(32, relu)</code> → BN → Dropout(0.2), each concatenated onto its input', 'After each block, a transition <code>Dense(width // 2, relu)</code>', 'BatchNorm → Flatten: 28 × 120 = 3,360 numbers → <code>Dense(1, sigmoid)</code>'],
+      extra: 'Growth rate 32, 4 layers per block, 3 blocks: the defaults used by create_model("densenet").' }
+  ];
+
+  var fb = viz.querySelector('.viz-fallback');
+  if (fb) fb.remove();
+  var head = document.createElement('div');
+  head.className = 'viz-head';
+  head.innerHTML = '<h3>Pick a design</h3><div class="viz-controls" id="models-controls"></div>';
+  var tabs = document.createElement('div');
+  tabs.className = 'tabs';
+  tabs.setAttribute('role', 'tablist');
+  tabs.setAttribute('aria-label', 'Network designs');
+  viz.appendChild(head); viz.appendChild(tabs);
+  var panels = {}, tabEls = [];
+
+  MODELS.forEach(function (m, idx) {
+    var t = document.createElement('button');
+    t.type = 'button'; t.className = 'tab'; t.id = 'tab-' + m.id;
+    t.setAttribute('role', 'tab'); t.setAttribute('data-model', m.id);
+    t.setAttribute('aria-controls', 'panel-' + m.id);
+    t.setAttribute('aria-selected', String(idx === 0)); t.tabIndex = idx === 0 ? 0 : -1;
+    t.innerHTML = m.name + '<small>' + m.tech + '</small>';
+    tabs.appendChild(t); tabEls.push(t);
+    var p = document.createElement('div');
+    p.className = 'model-panel'; p.id = 'panel-' + m.id;
+    p.setAttribute('role', 'tabpanel'); p.setAttribute('aria-labelledby', 'tab-' + m.id); p.tabIndex = 0;
+    if (idx) p.hidden = true;
+    var figure = document.createElement('div');
+    var side = document.createElement('div');
+    side.innerHTML = '<p class="stat"><b>' + PARAMS[m.id].toLocaleString('en-US') + '</b><span>learned parameters (adjustable numbers)</span></p>' +
+      '<p style="font-size:15.5px;color:var(--ink-2)">' + m.plain + '</p>' +
+      '<ol class="recipe tech-only">' + m.recipe.map(function (r) { return '<li>' + r + '</li>'; }).join('') + '</ol>' +
+      '<p class="tech-only" style="font-size:14px;color:var(--ink-3);margin-top:8px">' + m.extra + '</p>';
+    p.appendChild(figure); p.appendChild(side);
+    viz.appendChild(p);
+    panels[m.id] = { panel: p, fig: figure };
+  });
+
+  /* ---------- MLP: neuron graph with activation pulses ---------- */
+  var mlp = { pulses: [] };
+  (function buildMLP() {
+    var svg = el('svg', { viewBox: '0 0 780 340', class: 'model-svg', role: 'img', 'aria-label': 'Plain stack: 28 inputs, layers of 512, 256 and 128 neurons, and one output score' }, panels.mlp.fig);
+    var cols = [{ x: 70, n: 28, size: 28, y0: 22, y1: 292 }, { x: 240, n: 18, size: 512, y0: 34, y1: 280 }, { x: 410, n: 14, size: 256, y0: 66, y1: 248 }, { x: 580, n: 10, size: 128, y0: 98, y1: 216 }, { x: 720, n: 1, size: 1, y0: 157, y1: 157 }];
+    cols.forEach(function (c) { c.ys = []; for (var k = 0; k < c.n; k++) c.ys.push(c.n === 1 ? c.y0 : c.y0 + (c.y1 - c.y0) * k / (c.n - 1)); });
+    var gE = el('g', {}, svg), gN = el('g', {}, svg), gP = el('g', {}, svg);
+    mlp.edges = [];
+    for (var L = 0; L < cols.length - 1; L++) {
+      var a = cols[L], b = cols[L + 1], d = '', list = [];
+      a.ys.forEach(function (ya) { b.ys.forEach(function (yb) { d += 'M' + a.x + ',' + ya.toFixed(1) + 'L' + b.x + ',' + yb.toFixed(1); list.push([a.x, ya, b.x, yb]); }); });
+      el('path', { d: d, stroke: 'rgba(130,150,195,0.09)', 'stroke-width': 1, fill: 'none' }, gE);
+      mlp.edges.push(list);
+    }
+    mlp.nodes = [];
+    cols.forEach(function (c, ci) {
+      var row = [];
+      c.ys.forEach(function (y, k) {
+        var col = ci === 0 ? GROUP_COL[k] : null;
+        var n = el('circle', { cx: c.x, cy: y.toFixed(1), r: ci === 0 ? 4 : ci === 4 ? 10 : 5.5,
+          fill: ci === 0 ? (col || 'none') : C['panel-2'], stroke: ci === 0 ? (col ? 'none' : C['ink-2']) : C['ink-3'], 'stroke-width': ci === 0 && !col ? 1.2 : 1.2,
+          'stroke-dasharray': ci === 0 && !col ? '2 1.5' : 'none' }, gN);
+        row.push(n);
+      });
+      mlp.nodes.push(row);
+      if (ci > 0 && ci < 4) el('text', { x: c.x, y: c.y0 - 12, class: 'lbl', 'text-anchor': 'middle' }, svg, '⋮');
+    });
+    var outNode = mlp.nodes[4][0];
+    outNode.setAttribute('fill', 'url(#mlp-grad)');
+    var defs = el('defs', {}, svg), lg = el('linearGradient', { id: 'mlp-grad', x1: 0, x2: 1, y1: 0, y2: 0 }, defs);
+    el('stop', { offset: '0', 'stop-color': C.bkg }, lg); el('stop', { offset: '1', 'stop-color': C.sig }, lg);
+    var labels = ['28 measurements', '512 neurons', '256 neurons', '128 neurons', 'score'];
+    cols.forEach(function (c, ci) { el('text', { x: c.x, y: 326, class: 'lbl-b', 'text-anchor': 'middle' }, svg, labels[ci]); });
+    [1, 2, 3].forEach(function (ci) { el('text', { x: cols[ci].x, y: 310, class: 'shape tech-only', 'text-anchor': 'middle' }, svg, 'ReLU, BN, dropout 0.3'); });
+    el('text', { x: 720, y: 310, class: 'shape tech-only', 'text-anchor': 'middle' }, svg, 'sigmoid');
+    for (var q = 0; q < 26; q++) mlp.pulses.push(el('circle', { r: 2.6, fill: C.ink, opacity: 0 }, gP));
+  })();
+  var prng = HP.rng(512);
+  function mlpFrame(t) {
+    var cyc = (t / 1000) % 3.2, layer = Math.floor(cyc / 0.7), u = (cyc % 0.7) / 0.7;
+    mlp.nodes.forEach(function (row, ci) { row.forEach(function (n) { if (ci > 0 && ci < 4) n.setAttribute('fill', C['panel-2']); }); });
+    if (layer > 3) { mlp.pulses.forEach(function (p) { p.setAttribute('opacity', 0); }); return; }
+    if (!mlp.pick || mlp.pickLayer !== layer) {
+      mlp.pickLayer = layer;
+      mlp.pick = mlp.pulses.map(function () { var list = mlp.edges[layer]; return { e: list[Math.floor(prng() * list.length)], off: prng() * 0.55 }; });
+    }
+    mlp.pulses.forEach(function (p, k) {
+      var pk = mlp.pick[k], v = Math.min(1, Math.max(0, u * 1.55 - pk.off)), e = pk.e;
+      var x = e[0] + (e[2] - e[0]) * v, y = e[1] + (e[3] - e[1]) * v;
+      p.setAttribute('cx', x.toFixed(1)); p.setAttribute('cy', y.toFixed(1));
+      p.setAttribute('opacity', (Math.sin(Math.PI * v) * 0.9).toFixed(2));
+    });
+    if (layer < 3) mlp.nodes[layer + 1].forEach(function (n, k) { if (prng() < 0.02 + u * 0.05) n.setAttribute('fill', '#2f4166'); });
+  }
+
+  /* ---------- ResNet: token grid, residual blocks and skip arcs ---------- */
+  var res = {};
+  (function buildResNet() {
+    var svg = el('svg', { viewBox: '0 0 780 372', class: 'model-svg', role: 'img', 'aria-label': 'ResNet: 28 tokens of 128 numbers each pass through three residual blocks with shortcuts, then are flattened to 3,584 numbers and turned into one score' }, panels.resnet.fig);
+    var X0 = 30, CW = 10, GAP = 3, n = 28, xEnd = X0 + n * (CW + GAP) - GAP;
+    var rows = [
+      { y: 24, h: 10, kind: 'in', lab: 'the 28 measurements', shape: '(B, 28) → (B, 28, 1)' },
+      { y: 56, h: 40, kind: 'emb', lab: 'each becomes 128 numbers', shape: '(B, 28, 128)' },
+      { y: 124, h: 40, kind: 'blk', lab: 'residual block 1', shape: '(B, 28, 128)' },
+      { y: 192, h: 40, kind: 'blk', lab: 'residual block 2', shape: '(B, 28, 128)' },
+      { y: 260, h: 40, kind: 'blk', lab: 'residual block 3', shape: '(B, 28, 128)' }
+    ];
+    rows.forEach(function (r, ri) {
+      for (var k = 0; k < n; k++) {
+        var x = X0 + k * (CW + GAP), col = GROUP_COL[k];
+        if (r.kind === 'in') el('rect', { x: x, y: r.y, width: CW, height: r.h, rx: 2, fill: col || 'none', stroke: col ? 'none' : C['ink-2'], 'stroke-dasharray': col ? 'none' : '2 1.5' }, svg);
+        else el('rect', { x: x, y: r.y, width: CW, height: r.h, rx: 2, fill: 'rgba(169, 189, 227,' + (0.12 + 0.05 * ri) + ')' }, svg);
+      }
+      el('text', { x: xEnd + 64, y: r.y + r.h / 2 - 2, class: 'lbl-b' }, svg, r.lab);
+      el('text', { x: xEnd + 64, y: r.y + r.h / 2 + 15, class: 'shape tech-only' }, svg, r.shape);
+    });
+    // arrows between rows
+    for (var r = 0; r < rows.length - 1; r++) {
+      var y1 = rows[r].y + rows[r].h + 3, y2 = rows[r + 1].y - 4;
+      el('path', { d: 'M' + (X0 - 14) + ',' + y1 + ' L' + (X0 - 14) + ',' + y2, stroke: C['line-2'], 'stroke-width': 1.5 }, svg);
+    }
+    // skip arcs around each block (from the row above to the block output)
+    res.arcs = [];
+    [2, 3, 4].forEach(function (ri) {
+      var top = rows[ri - 1].y + rows[ri - 1].h / 2, bot = rows[ri].y + rows[ri].h / 2, x = xEnd + 10;
+      var d = 'M' + (xEnd + 2) + ',' + top + ' C' + (x + 40) + ',' + top + ' ' + (x + 40) + ',' + bot + ' ' + (xEnd + 14) + ',' + bot;
+      var p = el('path', { d: d, stroke: C['ink-2'], 'stroke-width': 1.6, fill: 'none', 'stroke-dasharray': '4 3' }, svg);
+      el('circle', { cx: xEnd + 14, cy: bot, r: 7, fill: C['panel-2'], stroke: C['ink-2'] }, svg);
+      el('text', { x: xEnd + 14, y: bot + 4.5, class: 'lbl-b', 'text-anchor': 'middle' }, svg, '+');
+      res.arcs.push({ path: p, dot: el('circle', { r: 3, fill: C.ink, opacity: 0 }, svg) });
+    });
+    // flatten + output
+    var fy = 334;
+    el('rect', { x: X0, y: fy - 6, width: xEnd - X0, height: 12, rx: 3, fill: 'rgba(169, 189, 227, 0.35)' }, svg);
+    el('text', { x: xEnd + 64, y: fy - 2, class: 'lbl-b' }, svg, 'flatten, then one score');
+    el('text', { x: xEnd + 64, y: fy + 15, class: 'shape tech-only' }, svg, '(B, 3,584) → (B, 1)');
+    el('text', { x: (X0 + xEnd) / 2, y: fy + 26, class: 'lbl', 'text-anchor': 'middle' }, svg, '28 × 128 = 3,584 numbers');
+    el('path', { d: 'M' + (X0 - 14) + ',' + (rows[4].y + rows[4].h + 3) + ' L' + (X0 - 14) + ',' + (fy - 8), stroke: C['line-2'], 'stroke-width': 1.5 }, svg);
+  })();
+  function resFrame(t) {
+    var cyc = (t / 1000) % 2.4, u = cyc / 2.4;
+    res.arcs.forEach(function (a, k) {
+      var len = a.path.getTotalLength(), v = (u * 3 - k);
+      if (v < 0 || v > 1) { a.dot.setAttribute('opacity', 0); return; }
+      var p = a.path.getPointAtLength(len * v);
+      a.dot.setAttribute('cx', p.x.toFixed(1)); a.dot.setAttribute('cy', p.y.toFixed(1));
+      a.dot.setAttribute('opacity', (Math.sin(Math.PI * v)).toFixed(2));
+    });
+  }
+
+  /* ---------- DenseNet: channel-width sawtooth ---------- */
+  (function buildDense() {
+    var widths = densenetWidths();
+    var svg = el('svg', { viewBox: '0 0 780 356', class: 'model-svg', role: 'img', 'aria-label': 'DenseNet channel widths layer by layer: ' + widths.join(', ') }, panels.densenet.fig);
+    var X0 = 40, Y1 = 270, maxW = 240, bw = 34, gap = 10, scale = 210 / maxW;
+    var carried = '#4a5672', fresh = '#c9d2e0', trans = '#7d889e';
+    var kinds = widths.map(function (w, i) { return i === 0 ? 'init' : (i % 5 === 0 ? 'trans' : 'grow'); });
+    widths.forEach(function (w, i) {
+      var x = X0 + i * (bw + gap) + (i > 0 ? 8 : 0) + Math.floor((i - 1) / 5) * 0;
+      var h = w * scale, y = Y1 - h, k = kinds[i];
+      if (k === 'grow') {
+        var hNew = 32 * scale;
+        el('rect', { x: x, y: y + hNew + 2, width: bw, height: h - hNew - 2, rx: 3, fill: carried }, svg);
+        el('rect', { x: x, y: y, width: bw, height: hNew, rx: 3, fill: fresh }, svg);
+      } else {
+        el('rect', { x: x, y: y, width: bw, height: h, rx: 3, fill: k === 'trans' ? trans : carried }, svg);
+      }
+      el('text', { x: x + bw / 2, y: y - 6, class: 'lbl', 'text-anchor': 'middle' }, svg, String(w));
+    });
+    // block labels
+    [[1, 'block 1'], [6, 'block 2'], [11, 'block 3']].forEach(function (b) {
+      var xa = X0 + b[0] * (bw + gap) + 8, xb = xa + 4 * (bw + gap) - gap;
+      el('path', { d: 'M' + xa + ',' + (Y1 + 10) + ' v6 H' + xb + ' v-6', stroke: C['ink-3'], fill: 'none' }, svg);
+      el('text', { x: (xa + xb) / 2, y: Y1 + 32, class: 'lbl-b', 'text-anchor': 'middle' }, svg, b[1]);
+    });
+    el('text', { x: X0 + bw / 2, y: Y1 + 32, class: 'lbl', 'text-anchor': 'middle' }, svg, 'start');
+    var lgY = 346, items = [[fresh, 'new 32 from this layer'], [carried, 'carried forward (concatenated)'], [trans, 'transition: width halved']], lx = X0;
+    items.forEach(function (it) {
+      el('rect', { x: lx, y: lgY - 9, width: 14, height: 10, rx: 2, fill: it[0] }, svg);
+      var tx = el('text', { x: lx + 20, y: lgY, class: 'lbl' }, svg, it[1]);
+      lx += 20 + it[1].length * 7 + 26;
+    });
+  })();
+
+  /* ---------- tabs (ARIA, arrow keys) + animation ---------- */
+  var active = 'mlp';
+  function select(id, focus) {
+    active = id;
+    tabEls.forEach(function (t) {
+      var on = t.getAttribute('data-model') === id;
+      t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1;
+      if (on && focus) t.focus();
+    });
+    Object.keys(panels).forEach(function (k) { panels[k].panel.hidden = k !== id; });
+  }
+  tabEls.forEach(function (t, i) {
+    t.addEventListener('click', function () { select(t.getAttribute('data-model')); });
+    t.addEventListener('keydown', function (e) {
+      var j = null;
+      if (e.key === 'ArrowRight') j = (i + 1) % tabEls.length;
+      else if (e.key === 'ArrowLeft') j = (i - 1 + tabEls.length) % tabEls.length;
+      else if (e.key === 'Home') j = 0;
+      else if (e.key === 'End') j = tabEls.length - 1;
+      if (j !== null) { e.preventDefault(); select(tabEls[j].getAttribute('data-model'), true); }
+    });
+  });
+  HP.animate(viz, function (t) { if (active === 'mlp') mlpFrame(t); else if (active === 'resnet') resFrame(t); }, {
+    controls: document.getElementById('models-controls'),
+    onStatic: function () {}
+  });
 })();
 </script>
 </body>
