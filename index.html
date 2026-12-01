@@ -486,6 +486,71 @@ code {
 .mbar b { color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
 .ams-formula { font-size: 15px; color: var(--ink-2); margin: 16px 0 0; overflow-x: auto; }
 
+/* results */
+.results { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 28px; }
+@media (min-width: 1000px) { .results { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); } }
+.res-card { background: linear-gradient(180deg, rgba(17, 26, 46, 0.7), rgba(12, 19, 34, 0.9)); border: 1px solid var(--line); border-radius: var(--radius); padding: clamp(14px, 2.2vw, 24px); }
+.res-card h3 { margin-bottom: 6px; }
+.res-note { font-size: 14.5px; color: var(--ink-2); margin: 0 0 10px; }
+.res-table-wrap { overflow-x: auto; }
+.res-table { width: 100%; border-collapse: collapse; font-size: 15px; min-width: 470px; }
+.res-table th, .res-table td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--line); }
+.res-table thead th { font-size: 13px; color: var(--ink-3); font-weight: 700; }
+.res-table tbody th { font-weight: 700; color: var(--ink); }
+.res-speed { margin: 14px 0 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 15px; color: var(--ink-2); }
+.auc-bar, .auc-axis { display: grid; grid-template-columns: minmax(0, 12em) minmax(0, 1fr) 2.8em; gap: 14px; align-items: center; }
+.auc-bar { padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 14.5px; color: var(--ink-2); }
+.auc-bar b { color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
+.auc-track { position: relative; height: 14px; }
+.auc-track::before { content: ""; position: absolute; left: 0; right: 0; top: 6px; height: 2px; background: var(--line-2); }
+.auc-fill { position: absolute; left: 0; top: 6px; height: 2px; background: var(--ink-2); }
+.auc-dot { position: absolute; top: 0; width: 14px; height: 14px; border-radius: 50%; background: var(--ink); transform: translateX(-50%); }
+.auc-axis { font-size: 12.5px; color: var(--ink-3); margin-top: 6px; }
+.auc-axis .ticks { display: flex; justify-content: space-between; }
+@media (max-width: 560px) {
+  .auc-bar, .auc-axis { grid-template-columns: minmax(0, 1fr) 2.8em; row-gap: 6px; }
+  .auc-name { grid-column: 1 / -1; }
+  .auc-axis > span:first-child { display: none; }
+}
+
+/* code map */
+.code-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (min-width: 1000px) { .code-layout { grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); } }
+.code-svg { width: 100%; height: auto; }
+.code-node { cursor: pointer; }
+.code-node:focus { outline: none; }
+.code-node .box { fill: var(--panel-2); stroke: var(--line-2); stroke-width: 1.4; }
+.code-node:hover .box { stroke: var(--ink-3); }
+.code-node:focus-visible .box { stroke: #f4f7ff; stroke-width: 2.5; }
+.code-node.on .box { stroke: var(--ink); stroke-width: 2; }
+.code-node .fname { font: 500 13.5px var(--mono); fill: var(--ink); }
+.code-node .floc { font: 12px var(--sans); fill: var(--ink-3); }
+.code-node .locbar { fill: var(--ink-3); }
+.code-edge { fill: none; stroke: rgba(130, 150, 195, 0.32); stroke-width: 1.3; transition: opacity 0.2s ease; }
+.code-edge.on { stroke: var(--ink-2); stroke-width: 2.2; }
+.code-edge.dim { opacity: 0.18; }
+.code-detail { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; background: rgba(7, 10, 18, 0.35); min-height: 12em; }
+.code-detail h4 { margin: 0 0 6px; font: 500 16px var(--mono); color: var(--ink); }
+.code-detail p { margin: 0 0 8px; font-size: 15px; color: var(--ink-2); }
+.code-detail .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* run steps */
+.run-steps { list-style: none; counter-reset: run; margin: 28px 0 0; padding: 0; display: grid; gap: 22px; max-width: 56rem; }
+.run-steps > li { counter-increment: run; position: relative; padding-left: 48px; }
+.run-steps > li::before {
+  content: counter(run); position: absolute; left: 0; top: 0; width: 32px; height: 32px; border-radius: 50%;
+  border: 1.5px solid var(--ink-3); display: grid; place-items: center; font-weight: 700; font-size: 14px; color: var(--ink-2);
+}
+.run-steps h3 { margin: 4px 0 10px; }
+.run-steps p { font-size: 15.5px; color: var(--ink-2); margin: 0 0 10px; }
+.run-note { font-size: 14.5px !important; color: var(--ink-3) !important; margin-top: 8px !important; }
+pre.code { padding-right: 80px; }
+button.copy {
+  position: absolute; top: 8px; right: 8px; font: 700 12.5px/1 var(--sans); color: var(--ink-2);
+  background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 999px; padding: 6px 11px; cursor: pointer;
+}
+button.copy:hover { color: var(--ink); border-color: var(--ink-3); }
+
 /* legends (identity never colour-alone) */
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; color: var(--ink-2); margin: 10px 0 0; padding: 0; list-style: none; }
 .legend li { display: inline-flex; align-items: center; gap: 7px; }
@@ -544,6 +609,7 @@ pre.code {
   background: #080d19; border: 1px solid var(--line); border-radius: 10px;
   font-size: 13.5px; line-height: 1.6; color: #cfdaf0; tab-size: 4;
 }
+pre.code code { background: none; padding: 0; border-radius: 0; color: inherit; font-size: inherit; overflow-wrap: normal; }
 pre.code .c { color: #6f7c96; }
 pre.code .k { color: #c6a0ff; }
 pre.code .s { color: #9fd3a8; }
@@ -863,7 +929,34 @@ pre.code .n { color: #f0b860; }
       <p class="lead">These are the targets the project is designed to reach. No logged training run has confirmed them yet, so each one is marked as expected.</p>
       <p>Next to them are the results the original researchers measured on the same dataset, reported as <button type="button" class="term" data-term="auc">AUC</button>.</p>
     </div>
-    <div id="results-body"></div>
+    <div class="results" id="results-body">
+      <section class="res-card" aria-labelledby="res-exp">
+        <h3 id="res-exp">Expected for this repo</h3>
+        <p class="res-note">Targets from <code>architecture.md</code>. Each value in an outlined pill is <span class="badge-expected">expected</span>: no logged training run has confirmed it yet.</p>
+        <div class="res-table-wrap">
+          <table class="res-table">
+            <thead><tr><th scope="col">Design</th><th scope="col">Accuracy</th><th scope="col">AMS</th><th scope="col">Minutes per epoch (TPU v3)</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Plain stack (MLP)</th><td><span class="badge-expected">≈ 85%</span></td><td><span class="badge-expected">≈ 3.40</span></td><td><span class="badge-expected">≈ 5</span></td></tr>
+              <tr><th scope="row">With shortcuts (ResNet)</th><td><span class="badge-expected">≈ 86%</span></td><td><span class="badge-expected">≈ 3.50</span></td><td><span class="badge-expected">≈ 7</span></td></tr>
+              <tr><th scope="row">Densely connected (DenseNet)</th><td><span class="badge-expected">≈ 87%</span></td><td><span class="badge-expected">≈ 3.60</span></td><td><span class="badge-expected">≈ 8</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="res-speed">TPU v3 against a single GPU: <span class="badge-expected">2–3× faster training</span> <span class="badge-expected">3–5× faster inference</span></p>
+      </section>
+      <section class="res-card" aria-labelledby="res-pub">
+        <h3 id="res-pub">Measured in the original research</h3>
+        <p class="res-note">Baldi, Sadowski &amp; Whiteson, <em>Nature Communications</em> 5, 4308 (2014), on the same HIGGS dataset.</p>
+        <div class="auc-plot">
+          <div class="auc-bar" data-auc="0.88"><span class="auc-name">Deep network, all 28 measurements</span><span class="auc-track"><span class="auc-fill" style="width:76%"></span><span class="auc-dot" style="left:76%"></span></span><b>0.88</b></div>
+          <div class="auc-bar" data-auc="0.88"><span class="auc-name">Deep network, only the 21 raw measurements</span><span class="auc-track"><span class="auc-fill" style="width:76%"></span><span class="auc-dot" style="left:76%"></span></span><b>0.88</b></div>
+          <div class="auc-bar" data-auc="0.81"><span class="auc-name">Shallow network or boosted trees</span><span class="auc-track"><span class="auc-fill" style="width:62%"></span><span class="auc-dot" style="left:62%"></span></span><b>0.81</b></div>
+          <div class="auc-axis" aria-hidden="true"><span></span><span class="ticks"><span>0.5 coin flip</span><span>1.0 perfect</span></span><span></span></div>
+        </div>
+        <p class="res-note" style="margin-top:12px">AUC is the chance that the network ranks a random Higgs-like collision above a random look-alike. The deep network did as well with the raw measurements alone: it learned the physics masses by itself.</p>
+      </section>
+    </div>
     <details class="tech">
       <summary><span class="t-title">Under the hood</span><span class="t-teaser">Where each number comes from</span></summary>
       <div class="t-body">
@@ -908,14 +1001,67 @@ pre.code .n { color: #f0b860; }
     <div class="plain">
       <p class="lead">You’ll need Python, a few gigabytes of disk space for the data and, ideally, a TPU. Google Colab offers TPU runtimes. Without one, the code falls back to a GPU or CPU, just more slowly.</p>
     </div>
-    <div id="run-body"></div>
+    <ol class="run-steps" id="run-body">
+      <li>
+        <h3>Get the code</h3>
+        <pre class="code"><code>git clone https://github.com/sam15x7/Detecting-higgs-boson-using-TPUs.git
+cd Detecting-higgs-boson-using-TPUs</code></pre>
+      </li>
+      <li>
+        <h3>Install TensorFlow and friends</h3>
+        <pre class="code"><code>pip install tensorflow pandas scikit-learn</code></pre>
+        <p class="run-note">These are the packages the code imports. <code>requirements.txt</code> adds plotting, notebook and test tools; on Python 3.11 or older, <code>pip install -r requirements.txt</code> installs everything.</p>
+      </li>
+      <li>
+        <h3>Download the data</h3>
+        <p>Save <code>HIGGS.csv.gz</code> (about 2.6&nbsp;GB) from the <a href="https://archive.ics.uci.edu/dataset/280/higgs">UCI dataset page</a> into the project folder, then:</p>
+        <pre class="code"><code>mkdir -p data
+gunzip HIGGS.csv.gz
+mv HIGGS.csv data/</code></pre>
+      </li>
+      <li>
+        <h3>Put the modules in a <code>src/</code> package</h3>
+        <pre class="code"><code>mkdir -p src && cp __init__.py data_loader.py model.py train.py evaluate.py tpu_utils.py src/</code></pre>
+      </li>
+      <li>
+        <h3>Using ResNet or DenseNet on TensorFlow 2.16 or newer?</h3>
+        <pre class="code"><code>pip install tf-keras
+export TF_USE_LEGACY_KERAS=1</code></pre>
+        <p class="run-note">In Colab or Jupyter, run <code>%env TF_USE_LEGACY_KERAS=1</code> before importing TensorFlow instead.</p>
+      </li>
+      <li>
+        <h3>Train and evaluate</h3>
+        <pre class="code"><code><span class="k">from</span> src.data_loader <span class="k">import</span> HiggsDataset
+<span class="k">from</span> src.model <span class="k">import</span> create_model
+<span class="k">from</span> src.tpu_utils <span class="k">import</span> get_tpu_strategy
+<span class="k">from</span> src.evaluate <span class="k">import</span> evaluate_model
+
+<span class="c"># Load, split, normalize and batch (add sample_size=200_000 for a quick first run)</span>
+dataset = HiggsDataset(data_path=<span class="s">"data/"</span>)
+train, val, test = dataset.get_loaders(batch_size=<span class="n">1024</span>)
+
+<span class="c"># A TPU if one is available, otherwise a GPU or the CPU</span>
+strategy = get_tpu_strategy()
+<span class="k">with</span> strategy.scope():
+    model = create_model(<span class="s">"mlp"</span>, input_dim=<span class="n">28</span>)
+    model.compile(optimizer=<span class="s">"adam"</span>, loss=<span class="s">"binary_crossentropy"</span>, metrics=[<span class="s">"accuracy"</span>])
+
+model.fit(train, validation_data=val, epochs=<span class="n">20</span>)
+results = evaluate_model(model, test)   <span class="c"># accuracy, precision, recall, F1 and AMS</span></code></pre>
+        <p class="run-note">On Google Colab, choose Runtime → Change runtime type → TPU first. Swap <code>"mlp"</code> for <code>"resnet"</code> or <code>"densenet"</code> to try the other designs.</p>
+      </li>
+    </ol>
     <details class="tech">
-      <summary><span class="t-title">Under the hood</span><span class="t-teaser">Why the extra steps are needed</span></summary>
+      <summary><span class="t-title">Under the hood</span><span class="t-teaser">Why the steps look like this: issues found while testing them</span></summary>
       <div class="t-body">
         <ul>
-          <li>The modules use relative imports, and the examples import <code>src.*</code>, so the files need to sit in a <code>src/</code> package. Copy the files from the repo root rather than using the zip, whose <code>model.py</code> predates the fixes.</li>
-          <li>On TensorFlow 2.16 or newer (Keras 3), <code>create_model('resnet')</code> and <code>create_model('densenet')</code> raise a <code>ValueError</code>, because <code>build_model()</code> calls <code>tf.expand_dims</code> on a symbolic Keras tensor. Installing <code>tf-keras</code> and setting <code>TF_USE_LEGACY_KERAS=1</code> makes all three build. This was verified with TensorFlow 2.22 and tf-keras 2.21.</li>
-          <li><code>train.py</code> has no command-line entry point, so training runs from Python, as shown above.</li>
+          <li><strong>Package layout.</strong> The modules use relative imports and the examples import <code>src.*</code>, so the files must sit in a <code>src/</code> package. Copy them from the repo root: the zip’s <code>model.py</code> predates the fixes.</li>
+          <li><strong>Why not <code>Trainer</code>?</strong> It creates its distribution strategy after the model already exists, so Keras refuses to compile (“Variable … was not created in the distribution strategy scope”), even on a CPU. Building and compiling inside <code>strategy.scope()</code>, as above, avoids it.</li>
+          <li><strong>Keras 3.</strong> On TensorFlow 2.16 or newer, <code>create_model('resnet')</code> and <code>create_model('densenet')</code> raise a <code>ValueError</code> (<code>tf.expand_dims</code> on a symbolic tensor), and <code>Trainer.train()</code> fails on <code>model.optimizer</code>. <code>tf-keras</code> with <code>TF_USE_LEGACY_KERAS=1</code> fixes both.</li>
+          <li><strong>AMS during training.</strong> <code>AMSMetric</code> calls <code>.numpy()</code> inside <code>update_state</code>, which fails inside <code>model.fit</code>’s compiled step, so the example scores AMS afterwards with <code>evaluate_model()</code>.</li>
+          <li><strong>Dependencies.</strong> <code>requirements.txt</code> lists <code>tensorflow-addons</code>, which has no builds for Python 3.12 or newer and isn’t imported anywhere.</li>
+          <li><strong>Tests.</strong> <code>mkdir -p tests && cp test_model.py tests/ && pytest tests/</code>: 12 of 14 pass today. The two failures come from the <code>AMSMetric</code> issue above and from <code>calculate_ams</code> returning 0 when no background is selected.</li>
+          <li>Verified on 2026-12-01 with Python 3.13, TensorFlow 2.22 and tf-keras 2.21 on a CPU, using a small synthetic <code>HIGGS.csv</code>. <code>train.py</code> has no command-line entry point, so everything runs from Python.</li>
         </ul>
       </div>
     </details>
@@ -3047,6 +3193,125 @@ window.HiggsPage = (function () {
   sIn.addEventListener('input', function () { rebuild(); update(); });
   document.getElementById('ams-best').addEventListener('click', function () { tIn.value = best.threshold.toFixed(2); update(); });
   rebuild(); update();
+})();
+</script>
+<script id="js-code">
+/* ============================================================
+   Chapter "code": module map (imports) + copy buttons on code
+   ============================================================ */
+(function () {
+  'use strict';
+  var NS = 'http://www.w3.org/2000/svg', HP = window.HiggsPage;
+  var viz = document.getElementById('code-viz');
+  if (viz) {
+    var MODS = [
+      { f: 'higgs_exploration.ipynb', id: 'nb', x: 175, y: 46, w: 200, loc: '17 cells', size: 17 * 20,
+        what: 'An exploration notebook: generates synthetic data, plots the 28 feature distributions, trains the MLP and compares all three designs.',
+        names: ['create_sample_data', 'create_model', 'AMSMetric', 'evaluate_model', 'Trainer'] },
+      { f: 'test_model.py', id: 'test', x: 585, y: 46, w: 160, loc: '184', size: 184,
+        what: '14 pytest tests: model shapes, the data transforms, the AMS metric and two short training runs.',
+        names: ['TestModels (6)', 'TestDataLoader (2)', 'TestMetrics (4)', 'TestIntegration (2)'] },
+      { f: '__init__.py', id: 'init', x: 380, y: 142, w: 150, loc: '30', size: 30,
+        what: 'The package’s front door: it re-exports the 12 public classes and functions so users can import them from one place.',
+        names: ['HiggsDataset', 'HiggsClassifier', 'ResNetHiggs', 'DenseNetHiggs', 'Trainer', 'AMSMetric', 'evaluate_model', 'setup_tpu'] },
+      { f: 'train.py', id: 'train', x: 380, y: 236, w: 150, loc: '391', size: 391,
+        what: 'Runs training: picks the optimizer, compiles the model, adds the checkpoint, early-stopping, learning-rate and TensorBoard callbacks, and calls fit.',
+        names: ['Trainer', 'Trainer.create_callbacks', 'Trainer.train', 'train_on_tpu'] },
+      { f: 'data_loader.py', id: 'data', x: 95, y: 334, w: 160, loc: '338', size: 338,
+        what: 'Loads HIGGS.csv in chunks, splits it three ways, normalizes it and serves shuffled batches.',
+        names: ['HiggsDataset', 'HiggsDataset.get_loaders', 'DataTransforms', 'create_sample_data'] },
+      { f: 'model.py', id: 'model', x: 290, y: 334, w: 150, loc: '446', size: 446,
+        what: 'Defines the three network designs and a factory that builds any of them by name.',
+        names: ['HiggsClassifier', 'ResidualBlock', 'ResNetHiggs', 'DenseBlock', 'DenseNetHiggs', 'create_model'] },
+      { f: 'evaluate.py', id: 'eval', x: 475, y: 334, w: 150, loc: '425', size: 425,
+        what: 'Scores a trained network: accuracy, precision, recall, F1 and the physics score AMS, including the search for the best cut-off.',
+        names: ['AMSMetric', 'calculate_ams', 'calculate_ams_optimized', 'PrecisionRecallCurve', 'evaluate_model'] },
+      { f: 'tpu_utils.py', id: 'tpu', x: 665, y: 334, w: 150, loc: '264', size: 264,
+        what: 'Connects to a TPU and builds the distribution strategy, falling back to GPUs or the CPU when no TPU is found.',
+        names: ['setup_tpu', 'get_tpu_strategy', 'initialize_tpu_cluster', 'TPUMirrorStrategy', 'check_tpu_availability'] }
+    ];
+    var EDGES = [['init', 'data'], ['init', 'model'], ['init', 'tpu'], ['init', 'train'], ['init', 'eval'],
+      ['train', 'tpu'], ['train', 'eval'],
+      ['test', 'model'], ['test', 'data'], ['test', 'eval'],
+      ['nb', 'data'], ['nb', 'model'], ['nb', 'eval'], ['nb', 'train']];
+    var byId = {}; MODS.forEach(function (m) { byId[m.id] = m; });
+    function el(tag, attrs, parent, text) {
+      var e = document.createElementNS(NS, tag);
+      for (var k in attrs) e.setAttribute(k, attrs[k]);
+      if (text != null) e.textContent = text;
+      if (parent) parent.appendChild(e);
+      return e;
+    }
+    var fb = viz.querySelector('.viz-fallback');
+    if (fb) fb.remove();
+    var head = document.createElement('div');
+    head.className = 'viz-head';
+    head.innerHTML = '<h3>Who uses whom</h3>';
+    var layout = document.createElement('div');
+    layout.className = 'code-layout';
+    var left = document.createElement('div'), detail = document.createElement('div');
+    detail.className = 'code-detail'; detail.id = 'code-detail'; detail.setAttribute('aria-live', 'polite');
+    detail.innerHTML = '<h4>Select a file</h4><p>Each box is a file in the repo; its bar shows how many lines it has. Arrows point from a file to the files it imports.</p>';
+    layout.appendChild(left); layout.appendChild(detail);
+    viz.appendChild(head); viz.appendChild(layout);
+    var svg = el('svg', { viewBox: '0 0 760 372', class: 'code-svg', role: 'group', 'aria-label': 'Module map of the repository' }, left);
+    var defs = el('defs', {}, svg), mk = el('marker', { id: 'code-arrow', viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 7, markerHeight: 7, orient: 'auto' }, defs);
+    el('path', { d: 'M0,0 L8,4 L0,8 z', fill: 'rgba(168, 179, 199, 0.8)' }, mk);
+    var gE = el('g', {}, svg), gN = el('g', {}, svg), H2 = 23, maxLoc = 446;
+    var edgeEls = EDGES.map(function (e) {
+      var a = byId[e[0]], b = byId[e[1]];
+      var x1 = a.x, y1 = a.y + H2, x2 = b.x, y2 = b.y - H2 - 2, my = (y1 + y2) / 2;
+      var p = el('path', { d: 'M' + x1 + ',' + y1 + ' C' + x1 + ',' + my + ' ' + x2 + ',' + my + ' ' + x2 + ',' + y2, class: 'code-edge', 'marker-end': 'url(#code-arrow)', 'data-from': a.f, 'data-to': b.f }, gE);
+      return { el: p, from: e[0], to: e[1] };
+    });
+    var nodeEls = MODS.map(function (m) {
+      var g = el('g', { class: 'code-node', tabindex: '0', role: 'button', 'data-file': m.f, 'data-loc': m.loc, 'aria-label': m.f + ', ' + (m.id === 'nb' ? m.loc : m.loc + ' lines') }, gN);
+      el('rect', { class: 'box', x: m.x - m.w / 2, y: m.y - H2, width: m.w, height: H2 * 2, rx: 9 }, g);
+      el('text', { class: 'fname', x: m.x, y: m.y - 4, 'text-anchor': 'middle' }, g, m.f);
+      var bw = (m.w - 24) * Math.min(1, m.size / maxLoc);
+      el('rect', { class: 'locbar', x: m.x - (m.w - 24) / 2, y: m.y + 7, width: bw.toFixed(1), height: 3, rx: 1.5 }, g);
+      el('text', { class: 'floc', x: m.x + (m.w - 24) / 2, y: m.y + 19, 'text-anchor': 'end' }, g, m.id === 'nb' ? m.loc : m.loc + ' lines');
+      return { el: g, m: m };
+    });
+    function select(id) {
+      var m = byId[id];
+      nodeEls.forEach(function (n) { n.el.classList.toggle('on', n.m.id === id); });
+      edgeEls.forEach(function (e) { var on = e.from === id || e.to === id; e.el.classList.toggle('on', on); e.el.classList.toggle('dim', !on); });
+      var uses = EDGES.filter(function (e) { return e[0] === id; }).map(function (e) { return byId[e[1]].f; });
+      var usedBy = EDGES.filter(function (e) { return e[1] === id; }).map(function (e) { return byId[e[0]].f; });
+      detail.innerHTML = '<h4>' + m.f + '</h4><p>' + m.what + '</p>' +
+        '<p><b style="color:var(--ink)">' + (m.id === 'nb' ? m.loc : m.loc + ' lines') + '</b>' +
+        (uses.length ? '. Imports ' + uses.join(', ') : '') + (usedBy.length ? '. Used by ' + usedBy.join(', ') : '') + '.</p>' +
+        '<div class="chips tech-only">' + m.names.map(function (n) { return '<code>' + n + '</code>'; }).join('') + '</div>';
+    }
+    nodeEls.forEach(function (n) {
+      n.el.addEventListener('click', function () { select(n.m.id); });
+      n.el.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(n.m.id); } });
+    });
+  }
+
+  /* ---------- copy buttons on every code block ---------- */
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+    return new Promise(function (resolve, reject) {
+      var ta = document.createElement('textarea');
+      ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { if (document.execCommand('copy')) resolve(); else reject(new Error('copy failed')); } catch (err) { reject(err); }
+      document.body.removeChild(ta);
+    });
+  }
+  document.querySelectorAll('pre.code').forEach(function (pre) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'copy'; b.textContent = 'Copy';
+    b.setAttribute('aria-label', 'Copy this code');
+    b.addEventListener('click', function () {
+      var code = pre.querySelector('code');
+      copyText((code || pre).textContent).then(function () { b.textContent = 'Copied'; }, function () { b.textContent = 'Select and copy'; });
+      setTimeout(function () { b.textContent = 'Copy'; }, 1800);
+    });
+    pre.appendChild(b);
+  });
 })();
 </script>
 </body>
