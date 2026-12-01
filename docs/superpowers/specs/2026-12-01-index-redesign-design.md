@@ -228,6 +228,10 @@ This replaces the current Orbitron / cyberpunk styling.
 - The page is dark-only, to fit the event-display look.
 - The "Run it yourself" section shows commands that work with today's layout. It doesn't show the
   README's `python train.py --tpu_name …`, because `train.py` has no command-line entry point.
+- The "Run it yourself" section also says that on TensorFlow ≥ 2.16 (Keras 3),
+  `create_model('resnet'|'densenet')` fails, and that `pip install tf-keras` plus
+  `TF_USE_LEGACY_KERAS=1` fixes it. Both were verified with TF 2.22, and the parameter counts
+  were verified the same way.
 - The hero's "network score" is illustrative and labelled as such.
 - The class balance is described as "roughly half and half (≈ 53 / 47)", per the public mirrors
   of the dataset.
